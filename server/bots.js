@@ -28,7 +28,7 @@ export class Bots {
       else if (k === 'scan') { if (!foe && Math.random() < 0.12) up = 0; }
       else if (k === 'shield') { if (foe && near > 7 && p.hp < 65) up = 0; }
       else if (k === 'smoke') { if (foe && near > 10 && p.hp < 45) up = -0.1; }
-      else if (foe && near > 7 && near < 20 && now - b.sawAt > 600 && Math.random() < 0.3) up = Math.atan2(foe.y - p.y, near) + (near - 7) * 0.02; // flash, grenade
+      else if (foe && near > 7 && near < 20 && now - b.sawAt > 600 && Math.random() < 0.3 * this.G.skill().smart) up = Math.atan2(foe.y - p.y, near) + (near - 7) * 0.02; // flash, grenade
       if (up !== null && this.G.power(p, i, dir(up), now) && k === 'scan' && p.scanned && p.scanned.length) { const q = this.G.players.get(p.scanned[0]); if (q) { b.hunt = { x: q.x, y: q.y, z: q.z }; b.repath = 0; } }
     });
   }
@@ -43,7 +43,7 @@ export class Bots {
     b.nextLook = now + rnd(90, 150); let best = null, bs = 1e9;
     for (const q of this.G.players.values()) {
       if (!q.alive || !this.G.isEnemy(p, q) || now < q.protectUntil) continue;
-      const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz); if (d > 60) continue;
+      const dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz); if (d > this.G.skill().view) continue;
       const off = Math.abs(wrap(Math.atan2(-dx, -dz) - p.yaw)); if (off > 65 * RAD && d > 5 && q !== b.foe) continue; // not behind the back, unless very near
       const s = d + off * 6 - (q === b.foe ? 6 : 0); if (s < bs && this.sees(p, q)) { bs = s; best = q; }
     }
@@ -65,10 +65,10 @@ export class Bots {
       if (now - b.sawAt > K.react * 1000 && off < size * 1.5 && p.st !== 'reloading' && now >= b.pauseEnd && (!W.melee || d < W.reach - 0.2)) {
         if (b.burstEnd < now) b.burstEnd = now + rnd(0.7, 1.3) * K.burst * 1000;
         const cp = Math.cos(p.pitch); this.G.fire(p, { ads: p.ads, dx: -Math.sin(p.yaw) * cp, dy: Math.sin(p.pitch), dz: -Math.cos(p.yaw) * cp }, now);
-        if (W.semi) b.pauseEnd = now + rnd(180, 380); else if (now + 25 >= b.burstEnd) b.pauseEnd = now + rnd(180, 450);
+        if (W.semi || W.melee) b.pauseEnd = now + rnd(180, 380) * K.rest; else if (now + 25 >= b.burstEnd) b.pauseEnd = now + rnd(180, 450) * K.rest;
       }
       if (p.kunai > 0 && d > 4 && d < 16 && now - b.sawAt > K.react * 1000 && off < size * 1.5 && now > (b.kunaiAt || 0)) { // now and then a kunai, aimed a little higher because it drops
-        b.kunaiAt = now + rnd(1000, 3000); if (Math.random() < 0.6) { const C = CONFIG.kunai, up = p.pitch + C.drop * d / (2 * C.speed * C.speed), c = Math.cos(up); this.G.kunai(p, { x: -Math.sin(p.yaw) * c, y: Math.sin(up), z: -Math.cos(p.yaw) * c }, now); }
+        b.kunaiAt = now + rnd(1000, 3000); if (Math.random() < 0.6 * K.smart) { const C = CONFIG.kunai, up = p.pitch + C.drop * d / (2 * C.speed * C.speed), c = Math.cos(up); this.G.kunai(p, { x: -Math.sin(p.yaw) * c, y: Math.sin(up), z: -Math.cos(p.yaw) * c }, now); }
       }
       if (now > b.sideAt) { b.sideAt = now + rnd(500, 1300); b.side = Math.random() < 0.5 ? -1 : 1; }
     } else {
@@ -98,7 +98,7 @@ export class Bots {
         if (chase) goal = this.nav.nearest(foe.x, foe.z, foe.y);
         else if (aim) goal = this.nav.nearest(g.x + rnd(-g.r, g.r), g.z + rnd(-g.r, g.r), g.y);
         else if (b.hunt) { goal = this.nav.nearest(b.hunt.x, b.hunt.z, b.hunt.y); b.hunt = null; }
-        else if (Math.random() < 0.6) { let bd = 1e9; for (const q of this.G.players.values()) if (q.alive && this.G.isEnemy(p, q)) { const d = Math.hypot(q.x - p.x, q.z - p.z); if (d < bd) { bd = d; goal = this.nav.nearest(q.x + rnd(-6, 6), q.z + rnd(-6, 6), q.y); } } }
+        else if (Math.random() < 0.6 * this.G.skill().smart) { let bd = 1e9; for (const q of this.G.players.values()) if (q.alive && this.G.isEnemy(p, q)) { const d = Math.hypot(q.x - p.x, q.z - p.z); if (d < bd) { bd = d; goal = this.nav.nearest(q.x + rnd(-6, 6), q.z + rnd(-6, 6), q.y); } } }
         b.path = this.nav.path(this.nav.nearest(p.x, p.z, p.y), goal >= 0 ? goal : Math.random() < 0.4 && this.nav.high.length ? this.nav.high[Math.floor(Math.random() * this.nav.high.length)] : this.nav.random()); b.step = 1; // no target: often a place with a view
         if (!b.path) return; if (aim && !chase && b.path.length < 2) b.wait = now + rnd(300, 900); // already there
         b.repath = now + (chase ? 700 : aim ? rnd(2500, 4000) : goal >= 0 ? rnd(5000, 9000) : Math.min(20000, b.path.length * 260)); // enough time to get there
