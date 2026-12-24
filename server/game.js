@@ -5,6 +5,7 @@ import { CONFIG, weaponOf, WEAPON_IDS, MELEE_IDS, SIDEARMS, POWER_IDS, limitsOf 
 import { falloff, rayPlayer, randomInCone } from '../client/src/combat.js';
 import { Bots } from './bots.js';
 import { Powers } from './powers.js';
+import { Kunais } from './kunai.js';
 import { Objectives } from './modes.js';
 
 const MAX_PLAYERS = 10;
@@ -50,7 +51,7 @@ function takeSkin(p, id) { // choose a character: free ones, or one that a bot i
 }
 function newPlayer(ws) {
   const p = { id: nextId++, name: '', cools: {}, online: true, team: 0, x: 0, y: 0, z: 0, yaw: 0, pitch: 0, hp: P.maxHp, alive: false, k: 0, d: 0, a: 0, shots: 0, hitsN: 0, streak: 0, multi: 0, lastKill: 0, ws, bot: false, ready: false, inGame: false, skin: SKINS[0],
-    wid: CONFIG.defaultWeapon, nextWid: CONFIG.defaultWeapon, nextMelee: MELEE_IDS[0], prim: CONFIG.defaultWeapon, side: SIDEARMS[0], nextSide: SIDEARMS[0], pow: [], nextPow: [...CONFIG.powers.default], pcd: {}, heal: 0, blindUntil: 0, shotsInBurst: 0, mags: {}, by: new Map(), hist: [], spawnAt: 0, mag: 0, res: 0, sl: 0, ads: 0, st: 'dead', until: 0, nextShot: 0, heat: 0, lastDamage: -1e9, protectUntil: 0, lastMove: 0, air: false };
+    wid: CONFIG.defaultWeapon, nextWid: CONFIG.defaultWeapon, nextMelee: MELEE_IDS[0], prim: CONFIG.defaultWeapon, side: SIDEARMS[0], nextSide: SIDEARMS[0], pow: [], nextPow: [...CONFIG.powers.default], pcd: {}, kunai: 0, kunaiAt: 0, heal: 0, blindUntil: 0, shotsInBurst: 0, mags: {}, by: new Map(), hist: [], spawnAt: 0, mag: 0, res: 0, sl: 0, ads: 0, st: 'dead', until: 0, nextShot: 0, heat: 0, lastDamage: -1e9, protectUntil: 0, lastMove: 0, air: false };
   players.set(p.id, p); return p;
 }
 function syncBots() { // add or remove bots so that each team has opts.bots players (people go first; during a match only those who really play count)
@@ -69,7 +70,7 @@ function syncBots() { // add or remove bots so that each team has opts.bots play
 }
 function checkReady() { if (phase === 'lobby' && humans().length && named().every(p => p.ready)) startMatch(); }
 function toLobby() {
-  phase = 'lobby'; powers.clear(); goals.clear();
+  phase = 'lobby'; powers.clear(); kunais.clear(); goals.clear();
   for (const p of players.values()) { p.alive = p.inGame = false; p.ready = p.bot; p.st = 'dead'; }
   syncBots(); // people may have come or gone during the match
 }
@@ -197,7 +198,7 @@ function fire(p, m, now) {
     if (phase !== 'playing') return; // that kill ended the match
   }
 }
-function damage(victim, p, dmg, head, w, now) { // p hurts victim with gun or grenade w
+function damage(victim, p, dmg, head, w, now) { // p hurts victim with gun, grenade or kunai w
   if (!victim.alive || goals.over) return;
   victim.hp -= dmg; victim.lastDamage = now; victim.by.set(p.id, (victim.by.get(p.id) || 0) + dmg);
   if (victim.bot) bots.hurt(victim, p);
@@ -249,13 +250,13 @@ function respawn(p, start = false) {
   Object.assign(p, { x: best.x, y: best.y, z: best.z, hp: P.maxHp, alive: true, inGame: true, outRound: -1, heat: 0, nextShot: 0, sl: 0, ads: 0,
     lastDamage: -1e9, protectUntil: now + P.spawnProtect * 1000, lastMove: 0, air: false });
   fullAmmo(p); if (p.bot) bots.spawned(p);
-  send(p, { t: 'respawn', x: r2(best.x), y: r2(best.y), z: r2(best.z), prot: P.spawnProtect, w: p.wid }); powers.tell(p, now);
+  send(p, { t: 'respawn', x: r2(best.x), y: r2(best.y), z: r2(best.z), prot: P.spawnProtect, w: p.wid }); powers.tell(p, now); kunais.give(p, opts.mode === 'melee' ? 0 : CONFIG.kunai.count);
   sendAmmo(p);
   setState(p, 'idle', 0, now);
 }
 function startMatch() {
   if (phase !== 'lobby' || (solo() ? named().length < 2 : !teamSize(1) || !teamSize(2))) return;
-  phase = 'playing'; score = [0, 0]; winner = 0; powers.clear();
+  phase = 'playing'; score = [0, 0]; winner = 0; powers.clear(); kunais.clear();
   matchEnd = opts.time && opts.mode !== 'bomb' ? Date.now() + opts.time * MIN_MS : 0; goals.start(Date.now());
   for (const p of named()) { p.k = p.d = p.a = p.shots = p.hitsN = p.streak = p.multi = p.lastKill = 0; p.alive = false; p.ready = false; p.pcd = {}; }
   for (const p of named()) respawn(p, true);
@@ -265,7 +266,7 @@ function timeUp() { // higher score wins, equal = draw
   const [a, b] = named().filter(p => p.inGame).sort((x, y) => y.k - x.k); endMatch(a && a.k > (b ? b.k : 0) ? a.id : 0);
 }
 function endMatch(w) { // w = winning team (solo modes: player id), 0 = draw
-  phase = 'ended'; powers.clear(); goals.clear(); winner = w; matchEnd = 0; endReturn = Date.now() + END_SCREEN_MS;
+  phase = 'ended'; powers.clear(); kunais.clear(); goals.clear(); winner = w; matchEnd = 0; endReturn = Date.now() + END_SCREEN_MS;
   for (const p of named()) { p.alive = false; p.st = 'dead'; }
   setTimeout(() => { if (phase === 'ended') toLobby(); }, END_SCREEN_MS);
 }
@@ -326,6 +327,8 @@ function connect(ws) {
       if (p.alive && phase === 'playing' && opts.mode !== 'gun' && opts.mode !== 'melee') giveGun(p, p.wid === p.side ? p.prim : p.side, now);
     } else if (m.t === 'power') { // E / F: use a power
       if (p.alive && phase === 'playing' && (m.i === 0 || m.i === 1) && !powers.use(p, m.i, m, now)) powers.tell(p, now); // did not work: say what the real waiting times are
+    } else if (m.t === 'kunai') { // G: throw a kunai
+      if (p.alive && phase === 'playing' && !kunais.throw(p, m, now)) kunais.tell(p); // did not work: say how many are really left
     } else if (m.t === 'reload') {
       if (p.alive && phase === 'playing') startReload(p, now);
     }
@@ -354,6 +357,7 @@ function tick(now, dt) {
   if (phase === 'playing' && matchEnd && now >= matchEnd) return timeUp();
   if (phase !== 'playing') return;
   powers.tick(now); if (phase !== 'playing') return; // a grenade just won the match
+  kunais.tick(now); if (phase !== 'playing') return;
   goals.tick(now, dt); if (phase !== 'playing') return;
   for (const p of named()) {
     if (p.bot) bots.tick(p, now, dt);
@@ -380,7 +384,8 @@ function snapshot(now) {
     players: list });
 }
 const powers = new Powers({ map: () => map, players, isEnemy, origin: resolveOrigin, damage, send, broadcast, running: () => phase === 'playing' });
-const bots = new Bots({ map: () => map, players, isEnemy, fire, reload: startReload, respawn, skill: () => BC.skills[opts.skill], power: (p, i, d, now) => powers.use(p, i, { dx: d.x, dy: d.y, dz: d.z }, now), smoked: (a, b) => powers.smoked(a, b), goal: p => goals.goal(p) });
+const kunais = new Kunais({ map: () => map, players, isEnemy, origin: resolveOrigin, seenAt, powers, damage, send, broadcast, running: () => phase === 'playing' });
+const bots = new Bots({ kunai: (p, d, now) => kunais.throw(p, { dx: d.x, dy: d.y, dz: d.z }, now), map: () => map, players, isEnemy, fire, reload: startReload, respawn, skill: () => BC.skills[opts.skill], power: (p, i, d, now) => powers.use(p, i, { dx: d.x, dy: d.y, dz: d.z }, now), smoked: (a, b) => powers.smoked(a, b), goal: p => goals.goal(p) });
 const check = () => { const [a, b] = score; if (phase === 'playing' && Math.max(a, b) >= limit() && a !== b) endMatch(a > b ? 1 : 2); }; // equal: the next point decides
 const goals = new Objectives({ map: () => map, nav: () => bots.nav, mode: () => opts.mode, players, respawn, broadcast, running: () => phase === 'playing', second: MIN_MS / 60, check, point: (team, n, wait) => { score[team - 1] += n; if (!wait) check(); } });
 

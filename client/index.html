@@ -12,23 +12,24 @@
 
 <!-- everything in #ui is designed for 1280x720 and scaled to the window (main.js fitUI). data-ic="name" is filled with a drawing from icons.js -->
 <div id="ui">
+  <div id="score"><div class="top"><div class="s sl r" id="s1">0</div><div class="t" id="timer">-</div><div class="s sl bl" id="s2">0</div></div>
+    <div id="squad"><div class="sq r"></div><div class="sq bl"></div></div></div>
   <div id="hud" class="b">
-    <div class="top"><div class="s sl r" id="s1">0</div><div class="t" id="timer">-</div><div class="s sl bl" id="s2">0</div></div>
     <div class="feed" id="feed"></div>
     <div id="task"><span class="f"></span><div><u></u></div></div>
     <div class="f" id="prot"></div><div class="f" id="spot">Enemies see you</div><div class="f" id="elim"></div><div class="f" id="medal"></div>
     <div class="hp"><div class="hpn"><span class="ic" data-ic="heal"></span><span class="f" id="hptext">100</span></div>
       <div class="seg10" id="hpseg"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
       <div class="slide" id="slideBar"><u id="slideFill"></u></div></div>
-    <div class="pows" id="pows"><div class="pow"></div><div class="pow"></div></div>
+    <div class="pows" id="pows"><div class="pow"></div><div class="pow"></div><div class="pow" id="kunaiBox"></div></div>
     <div class="ammo" id="ammo"><img id="gunIcon" alt=""><div class="f"><span id="ammoMag">0</span><small id="ammoRes"> / ∞</small></div></div>
     <div class="hint" id="hint"></div>
   </div>
 
   <div id="s-dead" class="b"><div class="mute" id="deadTop">Eliminated by</div><div class="f" id="deadBy"></div><div class="mute" id="deadInfo"></div>
+    <div id="watch"><button class="btn" id="watchPrev" aria-label="Previous teammate">&lsaquo; <kbd class="pc" id="prevKey"></kbd></button><div><span class="mute">Watching</span><b class="f" id="watchName"></b></div><button class="btn" id="watchNext" aria-label="Next teammate"><kbd class="pc" id="nextKey"></kbd> &rsaquo;</button></div>
     <div class="strip" id="deadGuns"></div>
-    <div class="f" id="deadTimer"></div><button class="btn y tc" id="spawnBtn">Spawn</button>
-    <div class="acts"><button class="btn" data-page="loadout">Loadout <kbd class="pc" id="deadKeys"></kbd></button><button class="btn tc" data-open="settings">Menu</button></div></div>
+    <div class="acts"><div class="f" id="deadTimer"></div><button class="btn y tc" id="spawnBtn">Spawn</button><button class="btn" data-page="loadout">Loadout <kbd class="pc" id="deadKeys"></kbd></button><button class="btn tc" data-open="settings">Menu</button></div></div>
 
   <div id="s-play" class="b"><button class="btn y big" id="playBtn">Click to play</button></div>
 

@@ -32,6 +32,7 @@ export const CONFIG = {
   // Aim assist (settings slider 0-100 %, default 20 %). Numbers are for 100 %.
   aimAssist: { angle: 7, range: 60, slow: 0.6, pull: 4 }, // cone (degrees), max distance (m), how much the mouse slows on a target, how hard it follows
   lag: { viewDelay: 0.1, maxRewind: 0.45 }, // enemies are drawn 0.1 s in the past (smooth); the server rewinds them by the same time when you shoot (at most maxRewind)
+  spectate: { after: 0.9, stay: 1.4, back: 3.1, side: 0.5, up: 1.6 }, // watching others while dead: seconds until it starts and after their death; camera metres behind, to the right and above their feet
   assistDmg: 30,           // damage you must have done to a player who is then killed by somebody else to get an assist
   multiKillSec: 4,         // kills within this time count as double / triple kill
   switchTime: 0.35,        // seconds before you can shoot after changing gun
@@ -62,6 +63,9 @@ export const CONFIG = {
       boom: { name: 'Grenade', desc: 'Big damage around it', cd: 18, dmg: 95, min: 25, radius: 5.5, throw: { speed: 17, fuse: 1.3 } },
     },
   },
+  // Throwing knives, everybody has them in every mode except Melee (key G). count = per life, wait = seconds between two throws, speed (m/s) and drop (m/s²) = the flight,
+  // life = seconds until it disappears in the air, stay = seconds it sticks in a wall
+  kunai: { name: 'Kunai', count: 2, dmg: 50, wait: 0.45, speed: 34, drop: 7, life: 2.5, stay: 6 },
   // Bots: the lobby option fills every team up to this many players. react = seconds before they shoot, error = aim error (degrees),
   // turn = degrees per second, burst = seconds they hold the trigger
   bots: { fill: [0, 1, 3, 5], default: 0, defaultSkill: 'normal', names: ['Bolt', 'Pixel', 'Turbo', 'Echo', 'Nova', 'Rusty', 'Zigzag', 'Comet', 'Bingo', 'Tango'],
@@ -175,14 +179,13 @@ Object.assign(CONFIG.weapons, {
   hammer: melee('hammer', 'Hammer', 'Very slow, huge hit', 'chop', 90, 48, 2.6, 1.5, 35),
   crowbar: melee('crowbar', 'Crowbar', 'Quick swings', 'swing', 36, 160, 2.3, 2, 40),
   bayonet: melee('bayonet', 'Bayonet', 'Deadly from behind', 'stab', 40, 150, 2.1, 2.5, 30),
-  kunai: melee('kunai', 'Kunai', 'Very fast, short', 'stab', 28, 230, 1.9, 3, 30),
 });
 export const MELEE_IDS = Object.keys(CONFIG.weapons).filter(id => CONFIG.weapons[id].melee);
 export const WEAPON_IDS = Object.keys(CONFIG.weapons).filter(id => !CONFIG.weapons[id].secondary && !CONFIG.weapons[id].melee); // the guns you can choose
 export const SIDEARMS = Object.keys(CONFIG.weapons).filter(id => CONFIG.weapons[id].secondary); // the second gun (Q)
 export const POWERS = CONFIG.powers.list, POWER_IDS = Object.keys(POWERS);
 export const limitsOf = mode => CONFIG.limits[mode] || [CONFIG.match.scoreLimits, CONFIG.match.defaultScore, 'Kills']; // [choices, normal, name]
-export const nameOfKill = id => (CONFIG.weapons[id] || POWERS[id] || CONFIG.weapons.rifle).name; // a gun, or the grenade
+export const nameOfKill = id => (id === 'kunai' ? CONFIG.kunai : CONFIG.weapons[id] || POWERS[id] || CONFIG.weapons.rifle).name; // a gun, the grenade or a kunai
 export const weaponOf = id => CONFIG.weapons[id] || CONFIG.weapons[CONFIG.defaultWeapon];
 // Player skins: client/assets/chars/<name>.glb. The server gives every player a random one that nobody else is using.
 export const SKINS = ['adventurer', 'astronaut', 'banana', 'beach', 'business-man', 'casual', 'farmer', 'hoodie', 'king', 'punk', 'swat', 'woman', 'worker'];

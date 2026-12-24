@@ -1,6 +1,7 @@
 // HUD helpers: health segments, ammo, hit markers, damage direction, kill feed, spawn protection, slide energy.
 import { CONFIG, POWERS } from './config.js';
 import { icon } from './icons.js';
+import { portrait } from './skins.js';
 
 const $ = id => document.getElementById(id);
 const set = (e, text) => { if (e.textContent !== String(text)) e.textContent = text; };
@@ -36,6 +37,18 @@ export const unblind = () => $('blind').getAnimations().forEach(a => a.cancel())
 export function setScore(red, blue, timeLeftMs = -1) { // timeLeftMs -1 = no time limit
   set($('s1'), red); set($('s2'), blue);
   const t = Math.ceil(timeLeftMs / 1000); set($('timer'), timeLeftMs < 0 ? '-' : Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'));
+}
+export function setKunai(box, n, key) { // how many kunai are left: a picture with a number (PC: at the bottom, phone: a button)
+  const look = n + key; if (box._look === look) return; box._look = look; box.style.display = n < 0 ? 'none' : ''; box.innerHTML = icon('kunai') + '<i></i><small></small>'; box.children[1].textContent = n; box.children[2].textContent = key; box.classList.toggle('wait', !n); box.setAttribute('aria-label', 'Throw kunai, ' + n + ' left');
+}
+// Bomb: one small face per living player under the score. players = lines of the snapshot, null = not this mode. Who is out disappears at once.
+export function setSquad(players) {
+  const on = !!players; if (setSquad.on !== on) { setSquad.on = on; document.body.classList.toggle('squad', on); }
+  [...$('squad').children].forEach((box, i) => {
+    const want = on ? players.filter(p => p.alive && p.team === i + 1) : [], have = new Map([...box.children].filter(e => !e.classList.contains('out')).map(e => [e.dataset.id, e]));
+    for (const p of want) { const id = p.id + ' ' + p.sk; if (have.has(id)) { have.delete(id); continue; } const e = portrait(p.sk, ''); e.dataset.id = id; e.title = ''; box.append(e); }
+    for (const e of have.values()) { e.classList.add('out'); setTimeout(() => e.remove(), on ? 450 : 0); }
+  });
 }
 export function setTask(text, part) { // what to do now; part = 0..1 for the bar, -1 without a bar
   const e = $('task'), on = !!text; if (e._on !== on) { e._on = on; e.classList.toggle('show', on); } if (!on) return;

@@ -43,6 +43,7 @@ export class Rig {
     const bind = new Map();
     model.traverse(o => { if (o.isSkinnedMesh) o.skeleton.bones.forEach((bone, i) => { if (!bind.has(bone)) bind.set(bone, new THREE.Matrix4().multiplyMatrices(o.matrixWorld, m1.copy(o.skeleton.boneInverses[i]).invert())); }); });
     const rot = bone => Q().setFromRotationMatrix(m2.extractRotation(bind.get(bone)));
+    this.rest = {}; for (const n of ['Hips', 'Abdomen', 'Torso']) if (bind.has(this.bones[n])) this.rest[n] = rot(this.bones[n]); // standing straight, looking to +z
     this.hand = {};
     for (const s of ['L', 'R']) {
       const fingers = new THREE.Vector3(s === 'R' ? -1 : 1, 0, 0), palm = new THREE.Vector3(0, -1, 0), axis = fingers.clone().cross(palm), wrist = this.bones['Wrist' + s];
@@ -95,8 +96,20 @@ export class Rig {
     const g = gun.group; g.updateWorldMatrix(true, true); g.getWorldQuaternion(this._gq || (this._gq = Q()));
     const d = (x, y, z) => new THREE.Vector3(x, y, z).applyQuaternion(this._gq), mix = (u, v, t) => u.lerp(v, t);
     const t = gun.rightOnBolt, m = gun.leftOnMag;
+    if (gun.def.melee) { // fists around the handle; with a knife the left hand is free, a fist in front of the chest
+      for (const s of gun.def.short ? ['R'] : ['L', 'R']) { // further away than the arm is long: the weapon stays in the hand
+        const B = this.bones, S = B['UpperArm' + s].getWorldPosition(V()), E = B['LowerArm' + s].getWorldPosition(V()), P = g.localToWorld((s === 'R' ? gun.right : gun.left).clone()), far = P.distanceTo(S) - (S.distanceTo(E) + E.distanceTo(B['Wrist' + s].getWorldPosition(V()))) - 0.05;
+        if (far > 0) { const to = g.getWorldPosition(V()).addScaledVector(S.sub(P).normalize(), far); g.position.copy(g.parent.worldToLocal(to)); g.updateWorldMatrix(true, true); }
+      }
+      const w = this._gq.clone().multiply(gun.handQ), e = (q, x, y, z) => new THREE.Vector3(x, y, z).applyQuaternion(q);
+      this.reach('R', g.localToWorld(gun.right.clone()), e(w, -0.15, -0.45, -0.88), e(w, -1, 0.05, 0.12), d(0.6, -1, 0.35));
+      if (gun.def.short) this.reach('L', g.localToWorld(gun.left.clone()), d(0.35, 0.75, -0.55), d(0.9, -0.1, 0.45), d(-0.6, -1, 0.2)); else this.reach('L', g.localToWorld(gun.left.clone()), e(w, 0.15, -0.45, -0.88), e(w, 1, 0.05, 0.12), d(-0.6, -1, 0.3));
+      return;
+    }
     this.reach('R', g.localToWorld(gun.right.clone()), mix(d(-0.12, -0.12, -1), d(-0.8, 0.1, -0.6), t), mix(d(-1, 0.05, 0.12), d(-0.4, -0.9, 0), t), d(0.55, -1, 0.35));
     const two = !!gun.def.twoHand; // pistol: the left hand supports the grip from below
-    this.reach('L', g.localToWorld(gun.left.clone()), mix(two ? d(0.85, 0.15, -0.5) : d(0.55, 0.12, -0.8), d(0.5, 0.45, -0.75), m), mix(d(0.12, 1, 0.1), d(0.8, 0.5, 0.2), m), d(-0.55, -1, 0.25));
+    const f = mix(two ? d(0.85, 0.15, -0.5) : d(0.55, 0.12, -0.8), d(0.5, 0.45, -0.75), m), p = mix(d(0.12, 1, 0.1), d(0.8, 0.5, 0.2), m), k = gun.throwing;
+    if (k) { mix(f, mix(d(0.15, 0.9, -0.3), d(0.2, -0.25, -1), gun.palm), k); mix(p, mix(d(0.6, 0.1, -0.8), d(0.45, -0.85, 0.1), gun.palm), k); } // throwing a kunai
+    this.reach('L', g.localToWorld(gun.left.clone()), f, p, d(-0.55, -1, 0.25));
   }
 }

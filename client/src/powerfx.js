@@ -1,12 +1,15 @@
 // What the powers look like: things that fly, smoke clouds, shields, explosions and scan waves. What they DO is decided by the server (server/powers.js).
 import * as THREE from 'three';
+import { CONFIG } from './config.js';
+import { kunaiAt } from './powers.js';
+import { Gun, lieFlat } from './guns.js';
 
 const BALL = { smoke: 0xb8c0d0, flash: 0xffffff, boom: 0x2b3a2b }, up = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3();
 const puff = new THREE.IcosahedronGeometry(1, 1), ball = new THREE.IcosahedronGeometry(0.11, 1), ring = new THREE.RingGeometry(0.94, 1, 48);
 
 export class PowerFx {
-  constructor(scene, fx) { this.scene = scene; this.fx = fx; this.zones = new Map(); this.flying = []; this.waves = []; }
-  clear() { for (const z of this.zones.values()) this.drop(z.o); for (const f of this.flying) this.drop(f.o); for (const w of this.waves) this.drop(w.o); this.zones.clear(); this.flying = []; this.waves = []; }
+  constructor(scene, fx) { this.scene = scene; this.fx = fx; this.zones = new Map(); this.flying = []; this.waves = []; this.kunais = []; this.onStick = () => {}; }
+  clear() { for (const k of this.kunais) this.scene.remove(k.o); this.kunais = []; for (const z of this.zones.values()) this.drop(z.o); for (const f of this.flying) this.drop(f.o); for (const w of this.waves) this.drop(w.o); this.zones.clear(); this.flying = []; this.waves = []; }
   drop(o) { this.scene.remove(o); o.traverse(q => { if (q.isMesh || q.isLineSegments) { if (q.userData.own) q.geometry.dispose(); q.material.dispose(); if (q.isInstancedMesh) q.dispose(); } }); }
 
   apply(list) { // smoke and shields from the snapshot
@@ -27,6 +30,20 @@ export class PowerFx {
     const w = new THREE.LineSegments(new THREE.WireframeGeometry(geo), new THREE.LineBasicMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.55 })); p.userData.own = w.userData.own = true; g.add(p, w); g.position.set(z.x, z.y, z.z); g.rotation.y = z.yaw; return g;
   }
   throw(k, path) { const o = new THREE.Mesh(ball, new THREE.MeshLambertMaterial({ color: BALL[k] || 0xffffff, emissive: k === 'flash' ? 0x888866 : 0 })); o.castShadow = true; this.scene.add(o); this.flying.push({ o, path, t: 0 }); }
+  // A kunai flies the same way as on the server. from = the hand it leaves (it looks as if it starts there), map = what it can stick in
+  kunai(m, from, map) {
+    const o = new THREE.Group(), g = (this.kunaiModel ||= new Gun('kunai').group).clone(); g.rotation.x = lieFlat('kunai'); g.scale.setScalar(1.3); o.add(g); o.visible = false; this.scene.add(o); // a bit bigger than in the hand: easier to see
+    const s = { x: m.o[0], y: m.o[1], z: m.o[2] }; this.kunais.push({ n: m.n, o, s, d: { x: m.d[0], y: m.d[1], z: m.d[2] }, off: new THREE.Vector3(from.x - s.x, from.y - s.y, from.z - s.z), map, t: 0, stuck: 0 });
+  }
+  kunaiHit(m) { const k = this.kunais.find(q => q.n === m.n); if (k) { this.scene.remove(k.o); this.kunais = this.kunais.filter(q => q !== k); } this.fx.burst(new THREE.Vector3(m.x, m.y, m.z), up, 8, 0xffd21f, 2.6, 0.035, 0.35); }
+  flyKunai(k, dt) { // returns false when it is gone
+    if (k.stuck) { k.stuck -= dt; if (k.stuck < 0.3) k.o.scale.setScalar(Math.max(0.01, k.stuck / 0.3)); if (k.stuck > 0) return true; this.scene.remove(k.o); return false; }
+    const a = kunaiAt(k.s, k.d, k.t); k.t += dt; const b = kunaiAt(k.s, k.d, k.t), l = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) || 1e-6, d = { x: (b.x - a.x) / l, y: (b.y - a.y) / l, z: (b.z - a.z) / l }, h = k.map.raycast(a, d, l), left = Math.max(0, 1 - k.t / 0.22) ** 2;
+    k.o.visible = k.t > 0.045; const go = Math.min(h, l); k.o.position.set(a.x + d.x * go, a.y + d.y * go, a.z + d.z * go);
+    if (h < l) { k.o.position.addScaledVector(V.set(d.x, d.y, d.z), -0.12); k.stuck = CONFIG.kunai.stay; k.o.lookAt(V.copy(k.o.position).sub(up.clone().set(d.x, d.y, d.z))); this.onStick(k.o.position); return true; }
+    k.o.lookAt(V.copy(k.o.position).sub(new THREE.Vector3(d.x, d.y, d.z))); k.o.rotateZ(k.t * 16); k.o.position.addScaledVector(k.off, left); // it turns around its own axis
+    if (k.t < CONFIG.kunai.life) return true; this.scene.remove(k.o); return false;
+  }
   wave(p, r, color, life = 0.8, flat = true) { // a ring that grows over the floor, or a ball of light
     const o = new THREE.Mesh(flat ? ring : puff, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false })); if (flat) o.rotation.x = -Math.PI / 2; o.position.set(p.x, p.y + (flat ? 0.15 : 0), p.z); o.scale.setScalar(0.01); this.scene.add(o); this.waves.push({ o, r, life, t: 0 });
   }
@@ -37,6 +54,7 @@ export class PowerFx {
   }
   inside(c) { let k = 0; for (const z of this.zones.values()) if (z.k === 'smoke' && !z.end) k = Math.max(k, Math.min(1, z.t * 4) * Math.max(0, Math.min(1, (z.r * 0.95 - Math.hypot(c.x - z.x, c.y - z.y, c.z - z.z)) / 0.5))); return k; } // 0..1 how deep a point is in smoke
   update(dt) {
+    if (this.kunais.length) this.kunais = this.kunais.filter(k => this.flyKunai(k, dt));
     for (const [id, z] of this.zones) {
       z.t += dt; if (z.end) { z.end += dt; if (z.end > 0.6 || z.k === 'shield') { this.drop(z.o); this.zones.delete(id); continue; } }
       const s = Math.min(1, z.t / 0.35), k = (1 - (1 - s) ** 3) * (z.end ? 1 - z.end / 0.6 : 1);

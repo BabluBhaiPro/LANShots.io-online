@@ -38,9 +38,9 @@ Run `start-with-windows.bat` once on the PC that hosts: the server then starts b
   - Flags: take their flag and bring it to your own. Your own flag must be at home to score.
   - Bomb: one team plants at A or B, the other stops it. One life per round, the teams take turns.
   - Tags: a kill only counts when your team picks up the tag. Pick up tags of friends to stop the enemy.
-  - Melee: no guns. Choose Bat, Katana, Axe, Hammer, Crowbar, Bayonet or Kunai in the loadout. Hits from behind do much more damage.
+  - Melee: no guns. Choose Bat, Katana, Axe, Hammer, Crowbar or Bayonet in the loadout. Hits from behind do much more damage.
 - Bots fill the teams to 1 / 3 / 5 players, so you can also play alone. People replace bots.
-- Controls: WASD, Space jump / spawn, Shift slide (running) or crouch (standing still), left mouse shoot, right mouse aim, R reload, Q or mouse wheel = sidearm, E and F = powers, B loadout, Tab scoreboard, Esc settings, 1-9 on the death screen = next gun, ` = FPS counter. All keys and mouse buttons can be changed: Settings > Controls.
+- Controls: WASD, Space jump / spawn, Shift slide (running) or crouch (standing still), left mouse shoot, right mouse aim, R reload, Q or mouse wheel = sidearm, E and F = powers, G throws a kunai (two per life, 50 damage each, not in Melee), B loadout, Tab scoreboard, Esc settings, 1-9 on the death screen = next gun, ` = FPS counter. All keys and mouse buttons can be changed: Settings > Controls.
 - Phones and tablets: open the same address in the browser (the phone must be in the same network, or use the online link) and hold the phone sideways. Left thumb moves, right thumb looks around, buttons do the rest; dragging from Fire also turns the view. Settings > Controls > "Move buttons": drag every button where you want it, + and - change its size.
 - Crosshair: Settings > Crosshair: 12 presets, every part adjustable, and a code to share it with friends.
 - Leaving: Esc in a match, then "Leave match" (back to the lobby) or "Leave game" (back to the name screen).
@@ -53,7 +53,7 @@ Run `start-with-windows.bat` once on the PC that hosts: the server then starts b
 
 Several versions of one sound: `step_1.ogg`, `step_2.ogg`, ... A random one is played each time.
 
-Names: shot (rifle), shot_smg, shot_shotgun, shot_sniper, shot_pistol, shot_ak, shot_burst, shot_heavy, shot_sawed, shot_dmr, shot_revolver (these six use the file of a similar gun if they have none), swing, thump (bat), flag, lost, beep (bomb), dash, heal, throw, smoke, flash, ring, boom, scan, seen, shield, ready, ui, whizz, impact, shell, switch, magout, magin, bolt, pump (shotgun), dry, ads, step, land, slide, pad, hit, headshot, kill, medal, assist, hurt, heart, death, fall, spawn, tick, minute, start, win, lose, levelup.
+Names: shot (rifle), shot_smg, shot_shotgun, shot_sniper, shot_pistol, shot_ak, shot_burst, shot_heavy, shot_sawed, shot_dmr, shot_revolver (these six use the file of a similar gun if they have none), swing, thump (bat), flag, lost, beep (bomb), dash, heal, throw, kunai, stick (kunai hits a wall), smoke, flash, ring, boom, scan, seen, shield, ready, ui, whizz, impact, shell, switch, magout, magin, bolt, pump (shotgun), dry, ads, step, land, slide, pad, hit, headshot, kill, medal, assist, hurt, heart, death, fall, spawn, tick, minute, start, win, lose, levelup.
 
 ## Adding maps and characters
 - Maps: copy `.glb` files into `client/assets/maps/` and restart the server. It then appears under "Change match" (the name is the file name). 1 unit = 1 m, floor at height 0, teams start at the two ends of the Z axis. Objects whose name starts with "jump pad" launch players. `client/assets/map.glb` stays the first map ("Arena").

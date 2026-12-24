@@ -12,14 +12,14 @@ const el = (cls, text) => { const e = document.createElement('div'); e.className
 const layer = el(''), base = el('tbase'), knob = el('tknob'), fingers = new Map(); // finger id -> what it is doing
 layer.id = 'touch'; base.append(knob); layer.append(base);
 const buttons = {};
-for (const [id, text, pic] of [['fire', 'Shoot', 'fire'], ['aim', 'Aim', 'aim'], ['jump', 'Jump', 'jump'], ['slide', 'Slide', 'slide'], ['reload', 'Reload', 'reload'], ['swap', 'Change gun', 'swap'], ['power1', 'Power 1', ''], ['power2', 'Power 2', ''], ['board', 'Scoreboard', 'board'], ['menu', 'Settings', 'gear']]) {
+for (const [id, text, pic] of [['fire', 'Shoot', 'fire'], ['aim', 'Aim', 'aim'], ['jump', 'Jump', 'jump'], ['slide', 'Slide', 'slide'], ['reload', 'Reload', 'reload'], ['swap', 'Change gun', 'swap'], ['power1', 'Power 1', ''], ['power2', 'Power 2', ''], ['kunai', 'Throw kunai', 'kunai'], ['board', 'Scoreboard', 'board'], ['menu', 'Settings', 'gear']]) {
   const b = buttons[id] = el('tb t-' + id); b.dataset.b = id; b.setAttribute('role', 'button'); b.setAttribute('aria-label', text); if (pic) b.innerHTML = icon(pic); layer.append(b);
 }
-export const powerButtons = [buttons.power1, buttons.power2]; // hud.js draws the power and its waiting time into them
+export const kunaiButton = buttons.kunai, powerButtons = [buttons.power1, buttons.power2]; // hud.js draws the power and its waiting time into them
 const face = (id, key, text, html) => { const b = buttons[id]; if (b._face === key) return; b._face = key; b.setAttribute('aria-label', text); b.innerHTML = html; }; // another picture on a button
 let unit = 4, G = null, edit = null; // unit = 1 % of the short side of the screen (px); G = the functions main.js gives us; edit = the layout editor is open
 
-export function initTouch(game) { // { player, fire(on), aim(), reload(), swap(), power(i), board(), menu(), changed() }
+export function initTouch(game) { // { player, fire(on), aim(), reload(), swap(), power(i), kunai(), board(), menu(), changed() }
   G = game; document.getElementById('ui').after(layer); document.body.classList.toggle('touch', touch.on); sizeTouch();
   addEventListener('pointerdown', e => {
     const want = e.pointerType === 'touch' || (e.pointerType === 'mouse' && !phone ? false : touch.on); if (want === touch.on) return;
@@ -56,7 +56,7 @@ function move(e) {
   const f = fingers.get(e.pointerId); if (!f) return;
   const dx = e.clientX - f.x, dy = e.clientY - f.y; f.x = e.clientX; f.y = e.clientY;
   if (f.do === 'move') place(f);
-  else if (/^(look|fire|aim|power)/.test(f.do)) G.player.look(dx * LOOK, dy * LOOK, settings.touchSens, settings.touchSens * 0.65);
+  else if (/^(look|fire|aim|power|kunai)/.test(f.do)) G.player.look(dx * LOOK, dy * LOOK, settings.touchSens, settings.touchSens * 0.65);
 }
 function up(e) {
   if (edit) return editUp();

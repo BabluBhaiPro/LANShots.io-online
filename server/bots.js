@@ -67,6 +67,9 @@ export class Bots {
         const cp = Math.cos(p.pitch); this.G.fire(p, { ads: p.ads, dx: -Math.sin(p.yaw) * cp, dy: Math.sin(p.pitch), dz: -Math.cos(p.yaw) * cp }, now);
         if (W.semi) b.pauseEnd = now + rnd(180, 380); else if (now + 25 >= b.burstEnd) b.pauseEnd = now + rnd(180, 450);
       }
+      if (p.kunai > 0 && d > 4 && d < 16 && now - b.sawAt > K.react * 1000 && off < size * 1.5 && now > (b.kunaiAt || 0)) { // now and then a kunai, aimed a little higher because it drops
+        b.kunaiAt = now + rnd(1000, 3000); if (Math.random() < 0.6) { const C = CONFIG.kunai, up = p.pitch + C.drop * d / (2 * C.speed * C.speed), c = Math.cos(up); this.G.kunai(p, { x: -Math.sin(p.yaw) * c, y: Math.sin(up), z: -Math.cos(p.yaw) * c }, now); }
+      }
       if (now > b.sideAt) { b.sideAt = now + rnd(500, 1300); b.side = Math.random() < 0.5 ? -1 : 1; }
     } else {
       p.ads = 0; if (p.mag < W.mag * 0.5 && p.st === 'idle') this.G.reload(p, now);

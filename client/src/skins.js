@@ -2,7 +2,7 @@
 // A picture is client/assets/chars/<name>.png; a new character without one is drawn here from its model.
 import * as THREE from 'three';
 import { Rig } from './rig.js';
-import { Gun, lieFlat } from './guns.js';
+import { Gun, lieFlat, menuColor } from './guns.js';
 import { Remotes } from './remote.js';
 
 export const skinName = id => { const s = String(id).replace(/[_-]+/g, ' '); return s.charAt(0).toUpperCase() + s.slice(1); };
@@ -68,7 +68,7 @@ class MenuStage {
     if (this.gunId !== id) {
       if (this.gun) this.scene.remove(this.gun); const g = new Gun(id).group; g.rotation.x = lieFlat(id); const box = new THREE.Box3().setFromObject(g), mid = box.getCenter(new THREE.Vector3()); // (the hidden muzzle flash is a bit in front, that does not matter)
       g.position.sub(mid); this.gun = new THREE.Group(); this.gun.add(g); this.scene.add(this.gun); this.gunId = id; this.len = Math.max(lieFlat(id) ? 0.32 : 0.42, box.max.z - box.min.z); this.pop = 0; this.turn = 0;
-      g.traverse(o => { if (o.isMesh && o.material.color && !o.material.map) { o.material = o.material.clone(); o.material.color.lerp(new THREE.Color(1, 1, 1), 0.12); } }); // the guns are nearly black
+      g.traverse(o => { if (o.isMesh && o.material.color && !o.material.map) { o.material = o.material.clone(); o.material.color.copy(menuColor(o.material.color)); } });
     }
     this.gun.visible = true; this.pop = Math.min(1, this.pop + 0.06); const k = 0.85 + 0.15 * (1 - (1 - this.pop) ** 3);
     this.gun.rotation.set(0, -Math.PI / 2 + Math.sin(this.t * 0.6) * 0.45 + this.turn, 0); this.gun.scale.setScalar(k);

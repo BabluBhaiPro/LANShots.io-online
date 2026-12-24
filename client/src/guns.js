@@ -3,6 +3,8 @@
 // "Gun space": metres, the origin is where the right hand holds the grip, the muzzle points to -z, x is right.
 import * as THREE from 'three';
 import { loadGLB } from './glb.js';
+import { weaponOf } from './config.js';
+import { MeleeMove, Streak } from './melee.js';
 
 // To use another model: put the .glb in client/assets/guns/ and describe it here. All numbers are in the MODEL's own units,
 // after turning it by `yaw` so that the muzzle points to -z.
@@ -134,17 +136,21 @@ export class Gun {
     const side = new THREE.Mesh(new THREE.PlaneGeometry(0.26, 0.1), fm); side.rotation.y = Math.PI / 2; side.position.z = -0.1; this.flash.add(side);
     this.flash.position.copy(this.muzzle); if (def.melee) { this.flash.position.set(0, 0, 0); this.flash.scale.setScalar(0); } this.flash.visible = false; this.group.add(this.flash);
     this.flashT = 0; this.shotT = 99; this.reload = null; this.tilt = 0;
+    if (def.melee) { // the weapon moves inside the group (melee.js); the group itself stays where the hand rests
+      const box = new THREE.Box3(), up = new THREE.Matrix4().makeRotationX(-def.tilt); for (const { g } of models[this.id]) { const c = g.clone().applyMatrix4(up); c.computeBoundingBox(); box.union(c.boundingBox); c.dispose(); }
+      this.swing_ = new MeleeMove(def.move, def.short, 60 / weaponOf(this.id).rpm); this.streak = new Streak(box.max.y * 0.45, box.max.y); this.group.add(this.streak.mesh);
+      this.upright = new THREE.Quaternion().setFromEuler(new THREE.Euler(-def.tilt, 0, 0)); this.handQ = new THREE.Quaternion();
+    }
+    this.throwT = 99; this.throwing = 0; this.palm = 0; // throwing a kunai with the left hand: 0..1 the hand is away from the gun / 0..1 the hand has let go
     this.left = this.fore.clone();         // where the left palm is right now (gun space)
     this.right = new THREE.Vector3();      // where the right palm is right now
     this.leftOnMag = 0;                    // 0 = under the barrel, 1 = holding the magazine / a shell (turns the hand)
     this.rightOnBolt = 0;
   }
-  fire(flashScale = 1) { this.shotT = 0; if (this.def.melee) return; if (this.drumAt) this.drumTurn += Math.PI / 3; this.flashT = 0.05; this.flash.rotation.z = Math.random() * 6.28; this.flash.scale.setScalar((0.8 + Math.random() * 0.5) * flashScale); }
-  meleeTurn() { // the melee weapon goes back, then through: x, y = turns of the whole thing, z = metres forward
-    const none = { x: 0, y: 0, z: 0 }, move = this.def.move, dur = { swing: 0.42, chop: 0.62, stab: 0.26 }[move]; if (!this.def.melee || this.shotT > dur) return none; const p = this.shotT / dur;
-    if (move === 'stab') { const hit = pulseHold(p, 0.05, 0.35, 0.45, 1); return { x: -0.42 * hit, y: 0.12 * hit, z: 0.3 * hit }; }
-    if (move === 'chop') { const wind = pulse(p, 0, 0.4), hit = pulseHold(p, 0.25, 0.48, 0.6, 1); return { x: 0.75 * wind - 1.45 * hit, y: 0.25 * hit, z: 0.1 * hit }; }
-    const wind = pulse(p, 0, 0.3), hit = pulseHold(p, 0.15, 0.4, 0.55, 1); return { x: 0.35 * wind - 1.25 * hit, y: -0.35 * wind + 0.75 * hit, z: 0.12 * hit };
+  fire(flashScale = 1) { this.shotT = 0; if (this.def.melee) return this.swing_.start(); if (this.drumAt) this.drumTurn += Math.PI / 3; this.flashT = 0.05; this.flash.rotation.z = Math.random() * 6.28; this.flash.scale.setScalar((0.8 + Math.random() * 0.5) * flashScale); }
+  throwKunai() { // only the left hand moves, the gun stays where it is
+    if (this.def.melee) return; this.throwT = 0;
+    if (!this.knife) { this.knife = new THREE.Group(); for (const { g, mat } of models.kunai) this.knife.add(new THREE.Mesh(g, mat)); this.group.add(this.knife); }
   }
   startReload(dur) { this.reload = { t: 0, dur }; this.shotT = 99; }
   stopReload() { this.reload = null; }
@@ -154,6 +160,12 @@ export class Gun {
     this.flashT -= dt; this.flash.visible = this.flashT > 0;
     this.shotT += dt;
     this.left.copy(this.fore); this.right.set(0, 0, 0); this.leftOnMag = this.rightOnBolt = 0;
+    if (d.melee) { // weapon and hands follow the movement
+      const M = this.swing_; M.update(dt); this.streak.update(dt, M.at, M.q, M.hitting); this.handQ.copy(M.q).multiply(this.upright);
+      P.body.position.copy(M.at); P.body.quaternion.copy(this.handQ); this.right.copy(M.at);
+      if (d.short) this.left.addScaledVector(tmp.set(-0.1, -0.12, 0.05), Math.max(0, M.turn)); else this.left.applyQuaternion(this.handQ).add(M.at); // knife: the free hand swings back a little
+      return;
+    }
     let back = 0, tilt = 0; // back: 0..1 how far the bolt / pump is pulled
     if (P.mag) { P.mag.position.set(0, 0, 0); P.mag.visible = !d.magBox || !!this.reload; }
     if (this.shell) this.shell.visible = false;
@@ -190,17 +202,27 @@ export class Gun {
     if (P.bolt) P.bolt.position.z = back * travel;
     if (P.pump) { P.pump.position.z = back * travel; if (!this.leftOnMag) this.left.z += back * travel; }
     if (this.knob && this.rightOnBolt > 0) this.right.lerp(tmp.copy(this.knob).add(tmp2.set(0, 0, back * travel)), this.rightOnBolt);
+    if (this.throwT < 0.45) { // drawn back beside the head, forward with a flick, back to the gun
+      this.throwT += dt; const t = this.throwT, on = ramp(t, -0.02, 0.05) * (1 - ramp(t, 0.24, 0.45)), flick = ramp(t, 0.02, 0.11);
+      tmp.set(-0.34, 0.17, -0.12).lerp(tmp2.set(-0.2, 0.08, -0.5), flick); tmp.y += 0.05 * Math.sin(flick * Math.PI); this.left.lerp(tmp, on); this.throwing = on; this.palm = flick;
+      this.knife.visible = t < 0.055; this.knife.position.copy(this.left); this.knife.position.y += 0.02; this.knife.rotation.set(0.5 - 1.1 * flick, 0, 0);
+    } else if (this.throwing) { this.throwing = 0; this.knife.visible = false; }
     this.tilt += (tilt - this.tilt) * Math.min(1, dt * 16);
   }
+}
+// The colours of the models on the dark menus: the guns are nearly black there, so dark parts get lighter and every colour gets stronger (never mixed with white, that looks faded)
+export function menuColor(c) {
+  const h = c.getHSL({}, THREE.SRGBColorSpace), s = h.s * Math.min(1, h.l * 4.5), grey = s < 0.09; // (a tint of nearly black does not count)
+  return new THREE.Color().setHSL(grey ? 0.61 : h.h, grey ? 0.12 : Math.min(0.9, s * 1.9), h.l < 0.56 ? 0.23 + h.l * 0.59 : h.l, THREE.SRGBColorSpace);
 }
 // Side view of every gun, drawn once at the start: white for the kill feed and the HUD, light and shaded for the menus. Returns { white: { rifle: 'data:image/png...', ... }, shaded: { ... } }
 export function gunIcons() {
   const R = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true }), out = { white: {}, shaded: {} }, white = new THREE.MeshBasicMaterial({ color: 0xffffff }), box = new THREE.Box3();
-  const light = new Map(), pale = (m, k = 0.45) => { if (!light.has(m)) light.set(m, new THREE.MeshLambertMaterial({ color: (m.color || new THREE.Color(1, 1, 1)).clone().lerp(new THREE.Color(1, 1, 1), k) })); return light.get(m); }; // the real guns are nearly black: too dark for a dark menu
+  const light = new Map(), menu = m => { if (!light.has(m)) light.set(m, new THREE.MeshLambertMaterial({ color: menuColor(m.color || new THREE.Color(1, 1, 1)) })); return light.get(m); };
   for (const style in out) for (const id in models) {
     const lie = GUNS[id].melee ? new THREE.Matrix4().makeRotationX(-Math.PI / 2 - GUNS[id].tilt) : null; // melee weapons lie flat in the pictures
-    const s = new THREE.Scene(); s.add(new THREE.HemisphereLight(0xffffff, 0x7080b0, 2)); const sun = new THREE.DirectionalLight(0xffffff, 1.6); sun.position.set(3, 4, 1); s.add(sun);
-    box.makeEmpty(); for (let { g, mat } of models[id]) { if (lie) g = g.clone().applyMatrix4(lie); s.add(new THREE.Mesh(g, style === 'white' ? white : pale(mat, lie ? 0.12 : 0.45))); g.computeBoundingBox(); box.union(g.boundingBox); }
+    const s = new THREE.Scene(); s.add(new THREE.HemisphereLight(0xffffff, 0x5a6488, 1.9)); const sun = new THREE.DirectionalLight(0xfff4e0, 2.2); sun.position.set(3, 4, 1); s.add(sun);
+    box.makeEmpty(); for (let { g, mat } of models[id]) { if (lie) g = g.clone().applyMatrix4(lie); s.add(new THREE.Mesh(g, style === 'white' ? white : menu(mat))); g.computeBoundingBox(); box.union(g.boundingBox); }
     const w = box.max.z - box.min.z, h = box.max.y - box.min.y, H = 120, W = Math.round(H * w / h), cam = new THREE.OrthographicCamera(-w / 2, w / 2, h / 2, -h / 2, 0.01, 10);
     cam.position.set(5, (box.max.y + box.min.y) / 2, (box.max.z + box.min.z) / 2); cam.lookAt(0, cam.position.y, cam.position.z);
     R.setSize(W, H, false); R.render(s, cam); out[style][id] = R.domElement.toDataURL();

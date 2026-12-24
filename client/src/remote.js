@@ -10,7 +10,7 @@ const TAGCOL = ['#ffffff', '#ff8a8a', '#8ac0ff'];
 const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0);
 const MOVES = ['Idle_Gun', 'Run', 'Run_Back', 'Run_Left', 'Run_Right', 'Walk'];
 const RUN_SPEED = 5.2, WALK_SPEED = 1.6; // m/s at which the animations' feet do not slip
-const POSED = ['Body', 'Abdomen', 'Torso', 'Head', 'UpperArmL', 'LowerArmL', 'WristL', 'UpperArmR', 'LowerArmR', 'WristR', 'UpperLegL', 'LowerLegL', 'UpperLegR', 'LowerLegR', 'FootL', 'FootR'];
+const POSED = ['Body', 'Hips', 'Abdomen', 'Torso', 'Head', 'UpperArmL', 'LowerArmL', 'WristL', 'UpperArmR', 'LowerArmR', 'WristR', 'UpperLegL', 'LowerLegL', 'UpperLegR', 'LowerLegR', 'FootL', 'FootR'];
 
 function nameTag(name, team) {
   const c = document.createElement('canvas'); c.width = 256; c.height = 64;
@@ -55,6 +55,7 @@ export class Remotes {
   reveal(ids, ms) { for (const id of ids) { const r = this.map.get(id); if (!r) continue; if (!r.glow) { r.glow = new THREE.Mesh(body, GLOW); r.glow.renderOrder = 998; r.root.add(r.glow); } r.glowT = ms / 1000; } }
   weaponState(m) { const r = this.map.get(m.id); if (r) m.st === 'reloading' ? r.gun.startReload(m.dur || 1) : r.gun.stopReload(); }
   killed(id, dx, dz) { const r = this.map.get(id); if (r) r.fall = { x: dx, z: dz }; } // direction of the deadly shot
+  threw(id) { const r = this.map.get(id); if (r) r.gun.throwKunai(); }
   fired(id) { const r = this.map.get(id); if (r) { r.gun.fire(1.4); r.kick = 1; } }
   muzzle(id, out) { const r = this.map.get(id); if (!r || !r.rig || !r.root.visible) return null; r.gun.group.updateWorldMatrix(true, false); return r.gun.group.localToWorld(out.copy(r.gun.muzzle)); }
 
@@ -151,9 +152,17 @@ export class Remotes {
       bend(B.Torso, right, 0.1 * r.crouch - 0.35 * r.slide);
     }
     // ---- 3. upper body: turn sideways like a shooter, lean with the aim, look where the gun points ----
-    const pitch = Math.max(-1.3, Math.min(1.3, r.pitch));
-    bend(B.Abdomen, Y, -0.3); bend(B.Torso, Y, -0.3);
-    bend(B.Abdomen, right, pitch * 0.18); bend(B.Torso, right, pitch * 0.22);
+    const pitch = Math.max(-1.3, Math.min(1.3, r.pitch)), M = r.gun.swing_; if (M) { bend(B.Abdomen, Y, M.turn * 0.45); bend(B.Torso, Y, M.turn * 0.55); bend(B.Abdomen, right, -M.dip); } // a hit with a melee weapon: the whole upper body turns with it
+    if (rig.wide) { // a one-piece body (banana) would look crooked with turned hips and a turned chest: it stays upright and faces the aim
+      const lean = -0.3 * r.crouch + 0.5 * r.slide, facing = (angle, side) => new THREE.Quaternion().setFromEuler(new THREE.Euler(angle, r.yaw + side, 0, 'YXZ')).multiply(turn.setFromAxisAngle(Y, Math.PI));
+      for (const [n, angle] of [['Hips', lean], ['Abdomen', lean + pitch * 0.18], ['Torso', lean + 0.1 * r.crouch - 0.35 * r.slide + pitch * 0.4]]) {
+        B[n].getWorldQuaternion(wq).slerp(facing(angle - (M && n === 'Torso' ? M.dip : 0), M ? M.turn * (n === 'Torso' ? 0.6 : 0.2) : 0).multiply(rig.rest[n]), 0.9); // the last 10 % keep a little of the animation
+        B[n].parent.getWorldQuaternion(pq); B[n].quaternion.copy(pq.invert().multiply(wq)); B[n].updateWorldMatrix(false, true);
+      }
+    } else {
+      bend(B.Abdomen, Y, -0.3); bend(B.Torso, Y, -0.3);
+      bend(B.Abdomen, right, pitch * 0.18); bend(B.Torso, right, pitch * 0.22);
+    }
     B.Head.getWorldQuaternion(wq); // head: straight along the aim
     const face = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch * 0.8, r.yaw, 0, 'YXZ')).multiply(turn.setFromAxisAngle(Y, Math.PI));
     B.Head.parent.getWorldQuaternion(pq); B.Head.quaternion.copy(pq.invert().multiply(face)); B.Head.updateWorldMatrix(false, true);
@@ -163,9 +172,9 @@ export class Remotes {
     const aim = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, r.yaw, 0, 'YXZ')), g = r.gun.group, t = r.gun.tilt;
     if (rig.wide) for (const s of ['L', 'R']) shift(B['UpperArm' + s], new THREE.Vector3(rig.wide[s][0], rig.wide[s][1], -rig.wide[s][2]).applyAxisAngle(Y, r.yaw));
     const H = r.gun.def.hold || [-0.07, -0.1, -0.25];
-    r.tuck = (r.tuck || 0) + (this.blocked(r, pitch, -H[2] - r.gun.muzzle.z + 0.12) - (r.tuck || 0)) * (1 - Math.exp(-16 * dt)); const u = r.tuck, sw = r.gun.meleeTurn();
-    const at = B.UpperArmR.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(H[0] - 0.04 * r.ads, H[1] + 0.05 * r.ads - 0.03 * t, H[2] - (rig.wide ? rig.wide.gun : 0) + 0.05 * r.kick + 0.1 * u - sw.z).applyQuaternion(aim));
-    g.position.copy(r.root.worldToLocal(at)); g.rotation.set(pitch + (1.25 - Math.max(0, pitch)) * u + 0.07 * r.kick + 0.15 * t + sw.x, sw.y, -0.35 * t, 'YXZ');
+    r.tuck = (r.tuck || 0) + (this.blocked(r, pitch, -H[2] - r.gun.muzzle.z + 0.12) - (r.tuck || 0)) * (1 - Math.exp(-16 * dt)); const u = r.tuck;
+    const at = B.UpperArmR.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(H[0] - 0.04 * r.ads, H[1] + 0.05 * r.ads - 0.03 * t, H[2] - (rig.wide ? rig.wide.gun : 0) + 0.05 * r.kick + 0.1 * u).applyQuaternion(aim));
+    g.position.copy(r.root.worldToLocal(at)); g.rotation.set(pitch + (1.25 - Math.max(0, pitch)) * u + 0.07 * r.kick + 0.15 * t, M ? M.turn * 0.35 : 0, -0.35 * t, 'YXZ');
     rig.holdGun(r.gun);
     r.lastGun = (r.lastGun || new THREE.Matrix4()).copy(g.matrixWorld);
   }

@@ -47,6 +47,7 @@ export class ViewModel {
   resize(aspect) { this.camera.aspect = aspect; this.camera.updateProjectionMatrix(); }
   // --- events from the network layer ---
   draw(dur = 0.45) { this.gun.stopReload(); this.draw_ = { t: 0, dur }; } // raise after spawning or changing gun
+  throwKunai() { this.gun.throwKunai(); }
   toss() { this.tossT = 0; } // the gun dips for a moment while the hand uses a power
   startReload(dur) { this.draw_ = null; this.gun.startReload(dur); }
   stopReload() { this.gun.stopReload(); }
@@ -86,7 +87,8 @@ export class ViewModel {
     const sc = this.slideCur; py += -0.02 * sc * h; rz += 0.22 * sc * h; rx += 0.06 * sc * h;
 
     this.near += ((st.near || 0) - this.near) * (1 - Math.exp(-14 * dt)); const nr = this.near * h; pz += 0.1 * nr; py -= 0.05 * nr; rx += 0.6 * nr;
-    const sw = this.gun.meleeTurn(); rx += sw.x; ry += sw.y; pz -= sw.z;
+    if (this.gun.swing_) { const M = this.gun.swing_; ry += M.turn * 0.12; rx -= M.dip * 0.25; } // the whole view of the arms goes along a little
+    if (this.gun.throwing) { const q = this.gun.throwing; px += 0.03 * q; py -= 0.05 * q * h; rz -= 0.12 * q * h; } // the gun makes room for the throwing hand
 
     // recoil: gun jumps back and rotates up, then eases home (smaller while aimed)
     this.kick *= Math.exp(-(this.look.kick > 1 ? 7 : 14) * dt);
@@ -104,7 +106,7 @@ export class ViewModel {
     this.root.visible = !this.scoped; this.dot.visible = !st.scope && a > 0.85; this.dot.material.opacity = clamp01((a - 0.85) / 0.1);
     if (this.rig && this.root.visible) {
       // the shoulders follow the gun a little: left shoulder forward, so the left hand reaches the barrel
-      this.body.position.set(px * 0.75 - 0.02, -1.62 + (py + 0.17) * 0.5 - 0.07 * a, 0.02 + (pz + 0.27) * 0.6); this.body.rotation.y = -0.55;
+      this.body.position.set(px * 0.75 - 0.02, -1.62 + (py + 0.17) * 0.5 - 0.07 * a, 0.02 + (pz + 0.27) * 0.6); this.body.rotation.y = -0.55; if (this.gun.swing_) { const M = this.gun.swing_; this.body.position.x += M.at.x * 0.5; this.body.position.z += Math.max(-0.07, M.at.z * 0.4); this.body.rotation.y += M.turn * 0.15; } // the shoulders go along with a hit
       this.root.updateMatrixWorld(true); this.rig.holdGun(this.gun);
     }
   }

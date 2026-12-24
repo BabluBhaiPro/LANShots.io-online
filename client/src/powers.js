@@ -1,5 +1,9 @@
 // The geometry behind the powers, shared by the server (rules), the bots and the client (pictures). No three.js imports. Numbers: config.js, CONFIG.powers.
+import { CONFIG } from './config.js';
 const GRAV = 14, DT = 1 / 40;
+
+// Where a kunai is t seconds after it was thrown from o in direction d (unit)
+export const kunaiAt = (o, d, t) => { const K = CONFIG.kunai, s = K.speed * t; return { x: o.x + d.x * s, y: o.y + d.y * s - K.drop * t * t / 2, z: o.z + d.z * s }; };
 
 // Flight of something thrown from o in direction d (unit): bounces off the map. Returns points [x, y, z], one every 0.1 s; the last one is where it goes off.
 export function throwPath(map, o, d, { speed, fuse }) {

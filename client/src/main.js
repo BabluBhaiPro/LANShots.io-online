@@ -16,11 +16,12 @@ import { rayPlayer } from './combat.js';
 import { drawCrosshair } from './crosshair.js';
 import { initAudio, setVolume, sfx, reloadSounds, stopReloadSounds, reloadDone, say } from './audio.js';
 import { ViewModel } from './viewmodel.js';
+import { Spectator } from './spectate.js';
 import { loadGuns, gunIcons } from './guns.js';
 import { Fx } from './fx.js';
 import { aimAssist } from './aimassist.js';
 import * as hud from './hud.js';
-import { touch, initTouch, sizeTouch, showTouch, updateTouch, fullScreen, powerButtons, editTouch, closeEdit } from './touch.js';
+import { touch, initTouch, sizeTouch, showTouch, updateTouch, fullScreen, powerButtons, kunaiButton, editTouch, closeEdit } from './touch.js';
 import { portrait, showStage, skinName } from './skins.js';
 
 const $ = id => document.getElementById(id);
@@ -31,19 +32,19 @@ renderer.autoClear = false; // we clear by hand: world first, then the gun on to
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(settings.fov, innerWidth / innerHeight, 0.1, 400);
+const camera = new THREE.PerspectiveCamera(settings.fov, innerWidth / innerHeight, 0.05, 400); // 0.05: with your head against a ceiling you must not see through it
 
 let world;
 try { [world] = await Promise.all([buildWorld(scene), loadGuns(), document.fonts.load("800 38px 'Barlow Condensed'")]); }
 catch (e) { $('loading').textContent = 'Could not load the game files'; throw e; }
 $('loading').remove();
 let map = world.map, maps = [], mapFile = MAP_FILE, mapBusy = false; // maps = all arenas of the server, mapFile = the one I have loaded
-const player = new Player(camera, map), remotes = new Remotes(scene, map), fx = new Fx(scene, map), pfx = new PowerFx(scene, fx), gunPics = gunIcons(), icons = { ...gunPics.white, boom: iconURL('boom') }, powBoxes = [...$('pows').children];
+const player = new Player(camera, map), remotes = new Remotes(scene, map), fx = new Fx(scene, map), pfx = new PowerFx(scene, fx), gunPics = gunIcons(), icons = { ...gunPics.white, boom: iconURL('boom') }, powBoxes = [...$('pows').children].slice(0, 2);
 const goals = new Goals(scene, $('marks'), id => { const r = remotes.map.get(id); return r ? r.root.position : null; });
 goals.onBeep = g => { const at = spatial(g.x, g.y, g.z); sfx('beep', { ...at, gain: at.gain * 0.7 }); };
 remotes.onStep = (r, quiet) => { const p = r.root.position, at = spatial(p.x, p.y, p.z); if (at.dist < 30) sfx('step', { ...at, gain: at.gain * (quiet ? 0.12 : r.team && r.team === myTeam() ? 0.5 : 1.5) }); }; // enemies are louder than friends, crouching is almost silent
 remotes.onFall = r => { const p = r.root.position; sfx('fall', spatial(p.x, p.y, p.z)); fx.dust(p); };
-const vm = new ViewModel(innerWidth / innerHeight);
+const vm = new ViewModel(innerWidth / innerHeight), spec = new Spectator(); // spec = whom I watch while I am dead
 
 // ---------- state ----------
 let curW = weaponOf(CONFIG.defaultWeapon); // the gun I am holding right now (set on every spawn)
@@ -54,11 +55,12 @@ try {
   if (MELEE_IDS.includes(l.m)) myMelee = l.m; if (SIDEARMS.includes(l.s)) mySide = l.s; if (Array.isArray(l.p) && l.p.length === 2 && l.p[0] !== l.p[1] && l.p.every(k => POWER_IDS.includes(k))) myPow = l.p;
 } catch {}
 let slot = 0, have = ['', '']; // loadout page: the open slot (0 main gun, 1 sidearm, 2 and 3 powers) / the two guns I carry in this life
+let kunais = 0, kunaiT = 0; // kunai I still have / time of my last throw
 let pows = [], burstLeft = 0; // my powers in this life [{ k, ready (ms) }] / shots of a burst that still have to come
 let net = null, myId = null, sendTimer = 0, alive = false, firing = false, lastUI = 0;
 let S = { ph: 'lobby', players: [], me: null, sc: [0, 0], win: 0, tl: -1, er: 0, opt: { time: CONFIG.match.defaultTime, score: CONFIG.match.defaultScore } };
 const W = { mag: 0, res: 0, st: 'idle' };   // my weapon info, sent by the server (ammoUpdate / weaponState)
-let needDraw = false, protUntil = 0, deadUntil = 0, deadBy = '', lastFireSend = 0;
+let needDraw = false, protUntil = 0, deadUntil = 0, deadBy = '', killerId = 0, lastFireSend = 0;
 let adsHeld = false, adsToggle = false, wasAds = false, wasSliding = false, fovKick = 0;
 let settingsOpen = false, boardOpen = false, stepAcc = 0, frames = 0, fpsT = performance.now();
 let skins = [], mySkin = '', page = '', link = '';  // all characters of the server / the one I like / open page: skins, loadout, match or '' / online address ('' = LAN only)
@@ -175,13 +177,13 @@ function renderGuns() { // loadout page (four places on the left, the choices fo
   put($('ldInfo'), () => {
     if (!gun) return [el('div', 'f', POWERS[pw].name), el('p', '', POWERS[pw].desc), el('p', 'mute', noPow ? 'Powers are switched off in this match' : `Ready again after ${POWERS[pw].cd} seconds`)];
     const w = weaponOf(gun), rpm = w.burst ? 60 * w.burst / (w.burst * 60 / w.rpm + w.burstPause) : w.rpm;
-    if (w.melee) return [el('div', 'f', w.name), el('p', '', w.desc), bar('Damage', w.dmg / 90), bar('Speed', w.rpm / 230), bar('Reach', (w.reach - 1.2) / 1.8), bar('Behind', w.dmg * w.back / 135), el('p', 'mute', w.dmg * w.back >= 100 ? 'One hit from behind is enough' : `${w.dmg * w.back} damage from behind`)];
+    if (w.melee) return [el('div', 'f', w.name), el('p', '', w.desc), bar('Damage', w.dmg / 90), bar('Speed', w.rpm / 160), bar('Reach', (w.reach - 1.2) / 1.8), bar('Behind', w.dmg * w.back / 135), el('p', 'mute', w.dmg * w.back >= 100 ? 'One hit from behind is enough' : `${w.dmg * w.back} damage from behind`)];
     return [el('div', 'f', w.name), el('p', '', w.desc), bar('Damage', w.dmg * w.pellets / 112), bar('Fire rate', rpm / 900), bar('Range', w.falloff.start / 60), bar('Control', 1 - w.recoil.up / 7.5), el('p', 'mute', `${w.mag} rounds, reload ${w.reload} s`)];
   }, look);
   $('gunHold').classList.toggle('pw', !gun); let big = $('gunHold').querySelector('.ic'); if (!gun) { if (!big) $('gunHold').append(big = el('span', 'ic')); if (big._k !== pw) { big._k = pw; big.innerHTML = icon(pw); } }
   put($('deadGuns'), () => firstIds().map((id, i) => option(id === first(), () => pickFirst(id), pic(gunPics.shaded[id]), weaponOf(id).name, touch.on ? '' : i + 1)), first() + touch.on);
   put($('chipGun'), () => [pic(gunPics.shaded[first()], 'g1'), ...(noGuns() ? [] : [pic(gunPics.shaded[mySide], 'g2')]), svg(myPow[0]), svg(myPow[1]), el('b', '', 'Loadout')], JSON.stringify([noGuns(), first(), mySide, myPow]));
-  $('deadKeys').textContent = keyName(settings.keys.loadout);
+  $('deadKeys').textContent = keyName(settings.keys.loadout); $('prevKey').textContent = keyName(settings.keys.left); $('nextKey').textContent = keyName(settings.keys.right);
 }
 renderGuns();
 function renderSkins() { // the skin screen: mine is marked, characters of other people cannot be picked (bots give theirs away)
@@ -209,7 +211,7 @@ function refreshUI() { // decides which screen is visible
   if ((playing && page !== 'loadout') || (S.ph !== 'lobby' && page === 'match') || !net || S.ph === 'ended') page = '';
   if (!settingsOpen) closeEdit();
   showTouch(playing && alive && !settingsOpen && !page);
-  $('hud').classList.toggle('show', playing && alive && !settingsOpen && !page);
+  const bomb = playing && S.opt.mode === 'bomb'; $('hud').classList.toggle('show', playing && alive && !settingsOpen && !page); $('score').classList.toggle('show', playing && (alive || bomb) && !settingsOpen && !page); hud.setSquad(bomb ? S.players : null);
   $('board').classList.toggle('show', playing && boardOpen && !settingsOpen && !page); if (boardOpen) tables('boardTeams');
   $('closeSettings').textContent = playing ? 'Back to game' : 'Back'; $('leaveMatch').style.display = playing ? '' : 'none'; $('quitGame').style.display = net ? '' : 'none';
   if (settingsOpen) return show('s-settings');
@@ -236,8 +238,9 @@ function refreshUI() { // decides which screen is visible
 
 // ---------- effects ----------
 function spatial(x, y, z) { // volume by distance + left/right pan relative to where we look
+  const yaw = dead() && spec.id && !spec.fresh ? spec.yaw : player.yaw;
   const dx = x - camera.position.x, dz = z - camera.position.z, dist = Math.hypot(dx, y - camera.position.y, dz);
-  return { dist, gain: Math.max(0.05, 1 / (1 + dist * 0.07)), pan: dist > 0.1 ? 0.9 * (dx * Math.cos(player.yaw) - dz * Math.sin(player.yaw)) / dist : 0 };
+  return { dist, gain: Math.max(0.05, 1 / (1 + dist * 0.07)), pan: dist > 0.1 ? 0.9 * (dx * Math.cos(yaw) - dz * Math.sin(yaw)) / dist : 0 };
 }
 function batSwing(m) { // somebody else swings the bat, or mine hit
   const at = m.id === myId ? {} : spatial(m.o[0], m.o[1], m.o[2]); if (m.id !== myId) sfx('swing', at); if (m.hit) sfx('thump', { ...at, delay: 0.09 });
@@ -269,6 +272,16 @@ function usePower(i) { // the server decides; only the dash starts at once, beca
   player.aim(dir); net.send({ t: 'power', i, ox: round(player.pos.x), oy: round(player.pos.y + player.eye), oz: round(player.pos.z), dx: round(dir.x, 1e5), dy: round(dir.y, 1e5), dz: round(dir.z, 1e5) });
   if (p.k === 'dash') { player.dash(POWERS.dash.speed, POWERS.dash.time); p.ready = t + POWERS.dash.cd * 1000; }
 }
+function throwKunai() {
+  const t = performance.now(); if (!net || !alive || !locked() || !mapReady() || S.opt.mode === 'melee' || t - kunaiT < CONFIG.kunai.wait * 1000) return; if (kunais < 1) return sfx('dry', { gain: 0.5 });
+  kunaiT = t; player.aim(dir); vm.throwKunai(); sfx('kunai');
+  net.send({ t: 'kunai', ox: round(player.pos.x), oy: round(player.pos.y + player.eye), oz: round(player.pos.z), dx: round(dir.x, 1e5), dy: round(dir.y, 1e5), dz: round(dir.z, 1e5), rt: Math.round(viewT) });
+}
+function kunaiThrown(m) { // somebody (maybe me) threw a kunai
+  const mineToo = m.id === myId, from = new THREE.Vector3(m.o[0], m.o[1], m.o[2]); if (mineToo) from.set(-0.16, -0.1, -0.55).applyMatrix4(camera.matrixWorld); else { remotes.threw(m.id); const r = remotes.map.get(m.id); if (r) from.add(new THREE.Vector3(-0.35, 0, -0.35).applyAxisAngle(new THREE.Vector3(0, 1, 0), r.yaw)); sfx('kunai', spatial(m.o[0], m.o[1], m.o[2])); }
+  pfx.kunai(m, from, map);
+}
+pfx.onStick = p => { const at = spatial(p.x, p.y, p.z); if (at.dist < 30) sfx('stick', at); fx.burst(p, new THREE.Vector3(0, 1, 0), 3, 0xb9ad92, 1.4, 0.03, 0.35); };
 function powerUsed(m) { // somebody (maybe me) used a power
   const r = remotes.map.get(m.id), at = m.id === myId ? player.pos : r && r.root.position; if (!at) return;
   sfx(powerSound[m.k], m.id === myId ? {} : spatial(at.x, at.y + 1, at.z)); if (m.id === myId && m.k !== 'dash') vm.toss();
@@ -302,6 +315,9 @@ const onMsg = m => {
   else if (m.t === 'pong') { const ms = performance.now() - m.c; rtt = rtt ? rtt + (ms - rtt) * 0.3 : ms; }
   else if (m.t === 'welcome') { myId = m.id; maps = m.maps || []; skins = m.skins || []; link = m.link || ''; rtt = late = 0; mine.open = 0; sendLoadout(); }
   else if (m.t === 'power') powerUsed(m);
+  else if (m.t === 'kunai') kunaiThrown(m);
+  else if (m.t === 'kunaiHit') { pfx.kunaiHit(m); sfx('thump', { ...spatial(m.x, m.y, m.z) }); }
+  else if (m.t === 'kunais') kunais = m.n;
   else if (m.t === 'note') goalNote(m);
   else if (m.t === 'burst') { pfx.burst(m.k, m); sfx(m.k, spatial(m.x, m.y, m.z)); }
   else if (m.t === 'pw') { const t = performance.now(); pows = m.ks.map((k, i) => ({ k, ready: t + m.cd[i] })); }
@@ -330,6 +346,7 @@ const onMsg = m => {
       const last = m.opt.mode === 'dom' ? 10 : 1; if (m.lim > last && Math.max(...sc) >= m.lim - last && Math.max(...sc) < m.lim) once('point', 'Match point', 'minute');
       const sec = Math.ceil(m.tl / 1000); if (m.tl > 0 && sec <= 10 && told.sec !== sec) { told.sec = sec; sfx('tick'); }
     }
+    if (inMatch() && m.opt.mode === 'bomb') hud.setSquad(m.players);
     if (m.ph !== was || performance.now() - lastUI > 200) { lastUI = performance.now(); refreshUI(); }
   }
   else if (m.t === 'respawn') {
@@ -372,7 +389,7 @@ const onMsg = m => {
     }
   }
   else if (m.t === 'kill') {
-    hud.feedLine(m.kid === myId ? 'You' : m.killer, icons[m.w], m.head, m.vid === myId ? 'You' : m.victim, solo() ? 0 : m.team); remotes.killed(m.vid, m.dx, m.dz);
+    hud.feedLine(m.kid === myId ? 'You' : m.killer, icons[m.w], m.head, m.vid === myId ? 'You' : m.victim, solo() ? 0 : m.team); remotes.killed(m.vid, m.dx, m.dz); if (m.vid === myId) killerId = m.kid; // arrives just before "died"
     if (m.kid === myId) {
       const text = m.mu >= 5 ? 'Rampage' : m.mu === 4 ? 'Quad kill' : m.mu === 3 ? 'Triple kill' : m.mu === 2 ? 'Double kill' : m.st === 10 ? 'Unstoppable' : m.st === 5 ? 'On fire' : m.head ? 'Headshot' : '';
       if (text) { hud.medal(text); if (text !== 'Headshot') { sfx('medal', { delay: 0.15 }); announce(text); } }
@@ -381,6 +398,7 @@ const onMsg = m => {
   else if (m.t === 'died') {
     player.die(); alive = false; sfx('death'); hud.unblind(); firing = false; adsHeld = adsToggle = false;
     const wait = m.respawnMs < 0; // bomb: back in the next round
+    spec.died(m.by ? killerId : 0);
     deadBy = m.by || '-'; $('deadTop').textContent = m.by ? 'Eliminated by' : 'You are in'; $('deadBy').textContent = m.by || 'Next round'; $('deadInfo').textContent = !m.by ? 'You start with the next round' : `${m.head ? 'Headshot' : 'Hit'} with the ${nameOfKill(m.w)}, ${m.hp} HP left`;
     $('deadGuns').style.display = S.opt.mode === 'gun' ? 'none' : ''; deadUntil = wait ? Infinity : performance.now() + m.respawnMs; refreshUI();
   }
@@ -410,8 +428,8 @@ $('switchTeam').onclick = () => net && S.me && net.send({ t: 'team', team: 3 - S
 $('readyBtn').onclick = () => net && S.me && net.send({ t: 'ready', r: S.me.rd ? 0 : 1 });
 $('playBtn').onclick = lockMouse;
 function spawnNow() { if (net && deadBy && !settingsOpen && performance.now() >= deadUntil) { net.send({ t: 'spawn' }); if (!locked()) lockMouse(); } }
-$('spawnBtn').onclick = spawnNow;
-initTouch({ player, fire: on => { firing = on; }, aim: () => { adsToggle = !adsToggle; }, reload: () => net && net.send({ t: 'reload' }), swap: () => net && net.send({ t: 'switch' }), power: usePower,
+$('spawnBtn').onclick = spawnNow; $('watchPrev').onclick = () => spec.next(-1); $('watchNext').onclick = () => spec.next(1);
+initTouch({ player, fire: on => { firing = on; }, aim: () => { adsToggle = !adsToggle; }, reload: () => net && net.send({ t: 'reload' }), swap: () => net && net.send({ t: 'switch' }), power: usePower, kunai: throwKunai,
   board: () => { boardOpen = !boardOpen; refreshUI(); }, menu: () => { boardOpen = false; settingsOpen = true; refreshUI(); },
   changed: () => { firing = adsHeld = adsToggle = false; setPixels(); fitUI(); refreshSettingsUI(); refreshUI(); } });
 setPixels();
@@ -433,6 +451,7 @@ function press(a) { // an action (keys.js) starts, by key or by mouse button, wh
   else if (alive && a === 'reload') net.send({ t: 'reload' });
   else if (alive && a === 'swap') net.send({ t: 'switch' });
   else if (a === 'power1' || a === 'power2') usePower(a === 'power1' ? 0 : 1);
+  else if (a === 'kunai') throwKunai();
 }
 function letGo(a) {
   if (MOVE.includes(a)) player.keys[a] = false; else if (a === 'fire') firing = false; else if (a === 'aim' && !settings.toggleAds) adsHeld = false;
@@ -444,6 +463,7 @@ function anywhere(a) { // actions that also work while the mouse is free or I am
   if (page) return false;
   if (a === 'board') { if (!boardOpen) { boardOpen = true; refreshUI(); } return true; }
   if (a === 'jump' && dead()) { spawnNow(); return true; }
+  if (dead() && (a === 'fire' || a === 'right' || a === 'left') && spec.next(a === 'left' ? -1 : 1)) return true; // watch another teammate
   return false;
 }
 addEventListener('mousedown', e => { if (!mouseLocked()) return; const a = actionOf(settings.keys, 'Mouse' + e.button); if (!anywhere(a)) press(a); });
@@ -477,6 +497,14 @@ function tryFire(t) { // the server decides everything (ammo, cooldown, reload);
   if (rtt > 35 && t >= mine.next && W.mag - mine.open > 0) { let gap = 60000 / curW.rpm; mine.n = t - mine.next < gap ? (mine.n || 0) + 1 : 1; if (curW.burst && mine.n >= curW.burst) { mine.n = 0; gap += curW.burstPause * 1000; } mine.next = t - mine.next < gap ? mine.next + gap : t + gap; mine.open++; mine.at = t; myShot(); }
 }
 
+function spectate(dt) { // I am dead: the camera follows somebody else (spectate.js), the death screen says who it is
+  const id = spec.choose(dt, S.players, S.me, myTeam(), S.opt.mode === 'bomb'), r = remotes.map.get(id), p = S.players.find(q => q.id === id), box = $('s-dead');
+  if (r) { if (!spec.view(r, camera, map, dt)) r.root.visible = false; r.tag.visible = false; } // no room for the camera: look through their eyes
+  else if (deadBy === '-') flyAround(); // I joined during a round and have no body yet
+  box.classList.toggle('watch', !!r); $('watch').className = !r ? '' : 'show' + (p && myTeam() ? p.team === 1 ? ' r' : ' bl' : '') + (spec.canSwitch ? ' more' : ''); if (p && $('watchName').textContent !== p.name) $('watchName').textContent = p.name;
+}
+const flyAround = () => { const a = performance.now() * 0.00004, c = mapMiddle(); camera.position.set(c.x + Math.sin(a) * c.r, c.y + c.r * 0.55, c.z + Math.cos(a) * c.r); camera.lookAt(c.x, c.y, c.z); };
+
 // ---------- main loop ----------
 refreshUI();
 let last = performance.now(), fogWas = 0;
@@ -499,9 +527,7 @@ let last = performance.now(), fogWas = 0;
   }
   wasSliding = player.sliding;
   player.applyCamera(dt);
-  if (!inMatch()) { // behind the menus the camera flies slowly around the arena
-    const a = t * 0.00004, c = mapMiddle(); camera.position.set(c.x + Math.sin(a) * c.r, c.y + c.r * 0.55, c.z + Math.cos(a) * c.r); camera.lookAt(c.x, c.y, c.z);
-  }
+  if (!inMatch()) flyAround(); // behind the menus the camera flies slowly around the arena
   // camera FOV: zoom while aiming, small widening kick while sliding
   fovKick += ((player.dashT > 0 ? 12 : player.sliding ? 6 : 0) - fovKick) * Math.min(1, dt * (player.dashT > 0 ? 18 : 8));
   const fov = settings.fov * zoom + fovKick;
@@ -514,7 +540,7 @@ let last = performance.now(), fogWas = 0;
     if (seen('s-loadout')) { if (slot < 2) showStage($('gunHold'), { gun: [first(), mySide][slot] }, dt); }
     else if (me && (seen('s-skins') || seen('s-lobby'))) showStage($(seen('s-skins') ? 'skinHold' : 'lobbyHold'), { skin: me.sk, gun: first(), team: myTeam() }, dt);
   }
-  remotes.me = alive ? { x: player.pos.x, y: player.pos.y, z: player.pos.z, sl: player.sliding ? 1 : player.crouching ? 2 : 0 } : null; remotes.update(dt, viewT / 1000); fx.update(dt); pfx.update(dt); const fog = alive ? pfx.inside(camera.position) : 0; if (fog !== fogWas) { fogWas = fog; $('smoked').style.opacity = fog; } world.follow(camera.position);
+  remotes.me = alive ? { x: player.pos.x, y: player.pos.y, z: player.pos.z, sl: player.sliding ? 1 : player.crouching ? 2 : 0 } : null; remotes.update(dt, viewT / 1000); if (dead()) spectate(dt); fx.update(dt); pfx.update(dt); const fog = alive || (dead() && spec.id) ? pfx.inside(camera.position) : 0; if (fog !== fogWas) { fogWas = fog; $('smoked').style.opacity = fog; } world.follow(camera.position);
   if (net) tryFire(t);
   sendTimer += dt;
   if (net && sendTimer > 0.05) { // report our position 20x per second
@@ -527,7 +553,7 @@ let last = performance.now(), fogWas = 0;
     hud.setProtection(S.me && S.me.sp ? Math.max(0.1, (protUntil - t) / 1000) : 0);
     hud.setSlide(player.slideReady, player.sliding ? 1 - player.slideT / SL.time : 1 - player.slideCd / SL.cooldown);
     pows.forEach((p, i) => { p.key = touch.on ? '' : keyName(settings.keys['power' + (i + 1)]); if (p.ready > 0 && t >= p.ready) { p.ready = 0; if (p.said) sfx('ready'); p.said = false; } else if (p.ready > t) p.said = true; });
-    hud.setPowers(touch.on ? powerButtons : powBoxes, pows, t);
+    hud.setPowers(touch.on ? powerButtons : powBoxes, pows, t); hud.setKunai(touch.on ? kunaiButton : $('kunaiBox'), S.opt.mode === 'melee' ? -1 : kunais, touch.on ? '' : keyName(settings.keys.kunai));
     hud.setTask(...goals.task({ team: S.me ? S.me.team : 0, id: myId, x: player.pos.x, y: player.pos.y, z: player.pos.z }));
     if (touch.on) updateTouch(player.adsWant, otherGun());
     const hint = mapReady() ? '' : 'Loading the map'; if ($('hint').textContent !== hint) $('hint').textContent = hint;

@@ -46,7 +46,7 @@ class MapBuilder {
   m.box('4a5160', -7, -0.4, -36, 7, 0, 36); m.box('6a7282', -22, -0.4, -36, -7, 0, 36); m.box('6a7282', 7, -0.4, -36, 22, 0, 36);
   // a container: x, z = centre, long side along x or z, y = height it stands on
   const container = (color, x, z, along = 'z', y = 0, len = 6) => { const a = along === 'z' ? [1.25, len / 2] : [len / 2, 1.25], X = a[0], Z = a[1]; m.box(color, x - X, y, z - Z, x + X, y + 2.5, z + Z);
-    for (const s of [-1, 1]) for (const e of [-1, 1]) m.box(TRIM, x + s * X - (s > 0 ? 0.12 : 0.06), y, z + e * Z - (e > 0 ? 0.12 : 0.06), x + s * X + (s > 0 ? 0.06 : 0.12), y + 2.5, z + e * Z + (e > 0 ? 0.06 : 0.12)); }; // steel corner posts
+    for (const s of [-1, 1]) for (const e of [-1, 1]) m.box(TRIM, x + s * X - (s > 0 ? 0.12 : 0.06), y - 0.02, z + e * Z - (e > 0 ? 0.12 : 0.06), x + s * X + (s > 0 ? 0.06 : 0.12), y + 2.52, z + e * Z + (e > 0 ? 0.06 : 0.12)); }; // steel corner posts, 2 cm longer than the container at both ends: two colours in the same plane flicker
   const crate = (x, z, s = 1.2, y = 0) => { m.box(WOOD, x - s / 2, y, z - s / 2, x + s / 2, y + s, z + s / 2); };
   m.mirrored(turned => {
     // warehouse: 18 x 16 m. This is one half (z < 0) of it.
@@ -54,13 +54,13 @@ class MapBuilder {
     m.box(WALL, -9, 0, -7.6, -8.6, 5.4, -5); m.box(WALL, -9, 0, -2, -8.6, 5.4, 0); m.box(WALL, -9, 3.6, -5, -8.6, 5.4, -2); // side with an opening
     m.box(WALL, 8.6, 0, -7.6, 9, 2.8, 0); m.box(WALL, 8.6, 2.8, -7.6, 9, 5.4, -6); m.box(WALL, 8.6, 2.8, -3.6, 9, 5.4, 0); m.box(WALL, 8.6, 4.9, -6, 9, 5.4, -3.6); // side with a door to the catwalk
     m.box(TRIM, -9.4, 5.4, -8.4, 9.4, 5.7, 0); // roof
-    m.box(YEL, -2.9, 0, -8.15, -2.5, 3.2, -7.45); m.box(YEL, 2.5, 0, -8.15, 2.9, 3.2, -7.45); m.box(YEL, -2.9, 3.2, -8.15, 2.9, 3.5, -7.45); // gate frame
+    m.box(YEL, -2.9, -0.02, -8.15, -2.46, 3.2, -7.45); m.box(YEL, 2.46, -0.02, -8.15, 2.9, 3.2, -7.45); m.box(YEL, -2.9, 3.2, -8.15, 2.9, 3.5, -7.45); // gate frame
     // upper floor along the closed side, with a ramp up to it
     m.box(FLOOR2, 4.6, 2.6, -7.6, 8.6, 2.8, 0); m.ramp(FLOOR2, -0.6, -7.4, 4.6, -5.4, 0, 2.8, '+x');
     m.box(TRIM, 4.6, 2.8, -4.4, 4.75, 3.7, 0); m.box(TRIM, 4.65, 0, -0.35, 4.95, 2.6, 0);
     m.box('2f3a55', -4.6, 0, -3.2, -3.4, 1.3, 0); crate(1.4, -2.2, 1.3); // machines in the middle
     // yard
-    container('d8473f', -14, -14); container('2f6fd0', -14, -20.4, 'x'); container('3f9d5a', -14, -14.6, 'z', 2.5); m.ramp(WOOD, -18.9, -12.9, -15.25, -11.2, 0, 2.5, '+x');
+    container('d8473f', -14, -14); container('2f6fd0', -14, -20.4, 'x'); container('3f9d5a', -14, -16.1, 'z', 2.5, 6.2); m.ramp(WOOD, -18.9, -12.9, -15.25, -11.2, 0, 2.5, '+x');
     container('e0902c', 13.5, -13.5, 'x'); container('2f6fd0', 17.4, -18.6); container('d8473f', 11, -21.2, 'x');
     m.box(TRIM, 9, 2.62, -6, 12.2, 2.8, -3.6); m.box(TRIM, 12.2, 2.5, -12.25, 13.8, 2.8, -3.6); // catwalk from the container to the upper floor
     m.box(TRIM, 13.4, 0, -4, 13.8, 2.5, -3.6);
