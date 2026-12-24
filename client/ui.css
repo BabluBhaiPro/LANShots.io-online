@@ -6,6 +6,7 @@ html{background:#050a1c;color:#fff;font:600 17px/1.35 Barlow,sans-serif}
 .b{position:relative;overflow:hidden;display:flex;flex-direction:column}
 .f{font-family:'Barlow Condensed',sans-serif;font-weight:800;text-transform:uppercase;letter-spacing:.02em;line-height:.95}
 .mute{color:var(--mute)}
+.conn{display:flex;align-items:center;justify-content:center;gap:9px;font:600 17px Barlow,sans-serif;color:var(--mute)}.conn i{width:12px;height:12px;border-radius:50%;background:#6d7690}.conn.on{color:#fff}.conn.on i{background:#35d46a;box-shadow:0 0 9px rgba(53,212,106,.75)}
 .ic{display:inline-flex}.ic svg{width:28px;height:28px}
 kbd{font:800 17px/24px 'Barlow Condensed',sans-serif;text-transform:uppercase;min-width:24px;padding:0 6px;text-align:center;border-radius:5px;background:var(--soft);color:var(--mute)}kbd:empty{display:none}
 /* ---- backgrounds ---- */

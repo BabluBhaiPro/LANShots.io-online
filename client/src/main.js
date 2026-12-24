@@ -385,17 +385,24 @@ const onMsg = m => {
     $('deadGuns').style.display = S.opt.mode === 'gun' ? 'none' : ''; deadUntil = wait ? Infinity : performance.now() + m.respawnMs; refreshUI();
   }
   else if (m.t === 'full' || m.t === 'closed') {
-    quit(m.t === 'full' ? 'Server full (10 players max)' : 'Disconnected from the server');
+    quit(m.t === 'full' ? 'Server full (10 players max)' : 'The connection was lost'); if (m.t === 'closed') showConn(false); // checkConn turns it green again
   }
 };
 
 // ---------- buttons ----------
-$('status').textContent = 'Connected to ' + location.host;
+function showConn(on) { const c = $('conn'); if (c.classList.contains('on') === on) return; c.classList.toggle('on', on); c.lastChild.textContent = on ? 'Connected' : 'Disconnected'; }
+let asking = false;
+async function checkConn() { // on the name screen: is the server really there? A tiny file is enough to find out
+  if (net || asking || document.hidden) return; asking = true; const stop = new AbortController(), t = setTimeout(() => stop.abort(), 4000); let on = false;
+  try { on = (await fetch('./assets/sounds/list.json', { cache: 'no-store', signal: stop.signal })).ok; } catch {}
+  clearTimeout(t); asking = false; if (!net) showConn(on);
+}
+setInterval(checkConn, 4000); checkConn(); for (const n of ['online', 'offline', 'visibilitychange']) addEventListener(n, checkConn);
 $('joinForm').onsubmit = e => {
   e.preventDefault(); initAudio();
   const name = $('name').value.trim().slice(0, 16) || 'Player';
   try { localStorage.setItem('name', name); } catch {}
-  $('status').textContent = 'Connected to ' + location.host;
+  $('status').textContent = '';
   if (touch.on) fullScreen(); if (!net) net = connect(name, mySkin, onMsg);
   $('name').blur(); refreshUI();
 };
