@@ -6,7 +6,8 @@ import { Player } from './player.js';
 import { connect } from './net.js';
 import { Remotes } from './remote.js';
 import { CONFIG, WEAPON_IDS, MELEE_IDS, SIDEARMS, POWERS, POWER_IDS, weaponOf, nameOfKill, limitsOf } from './config.js';
-import { settings, initSettingsUI, setSetting, refreshSettingsUI, openTab, click, onEditLayout } from './settings.js';
+import { initAccount, accountKey, saveSoon } from './account.js';
+import { settings, useSettings, initSettingsUI, setSetting, refreshSettingsUI, openTab, click, onEditLayout } from './settings.js';
 import { actionOf, keyName } from './keys.js';
 import { icon, iconURL } from './icons.js';
 import { PowerFx } from './powerfx.js';
@@ -62,7 +63,7 @@ let S = { ph: 'lobby', players: [], me: null, sc: [0, 0], win: 0, tl: -1, er: 0,
 const W = { mag: 0, res: 0, st: 'idle' };   // my weapon info, sent by the server (ammoUpdate / weaponState)
 let needDraw = false, protUntil = 0, deadUntil = 0, deadBy = '', killerId = 0, lastFireSend = 0;
 let adsHeld = false, adsToggle = false, wasAds = false, wasSliding = false, fovKick = 0;
-let settingsOpen = false, boardOpen = false, stepAcc = 0, frames = 0, fpsT = performance.now();
+let accOpen = false, settingsOpen = false, boardOpen = false, stepAcc = 0, frames = 0, fpsT = performance.now();
 let skins = [], mySkin = '', page = '', link = '';  // all characters of the server / the one I like / open page: skins, loadout, match or '' / online address ('' = LAN only)
 try { mySkin = localStorage.getItem('lanshots.skin') || ''; } catch {}
 let rtt = 0, pingT = 0, late = 0, viewDelay = CONFIG.lag.viewDelay * 1000; // connection: round trip (ms), how unevenly snapshots arrive (ms), how far in the past others are shown (ms)
@@ -94,7 +95,7 @@ async function useMap(file) { // the lobby picked another arena
 // ---------- settings ----------
 initSettingsUI(() => {
   camera.fov = settings.fov; camera.updateProjectionMatrix(); setVolume(settings.volume / 100);
-  sizeTouch(); setShadows(); drawCrosshair($('cross'), settings.xh); $('fps').style.display = settings.showFps ? 'block' : 'none';
+  sizeTouch(); setShadows(); drawCrosshair($('cross'), settings.xh); $('fps').style.display = settings.showFps ? 'block' : 'none'; saveSoon();
 });
 $('closeSettings').onclick = () => { settingsOpen = false; if (inMatch() && !page) lockMouse(); refreshUI(); };
 onEditLayout(editTouch);
@@ -170,7 +171,7 @@ const noGuns = () => S.opt.mode === 'melee', firstIds = () => noGuns() ? MELEE_I
 const pickFirst = id => id && pick(noGuns() ? { melee: id } : { gun: id });
 function pick({ gun = myPick, side = mySide, melee = myMelee, pow = myPow }) { // what I get at my next spawn
   if (!WEAPON_IDS.includes(gun) || !MELEE_IDS.includes(melee)) return; myPick = gun; mySide = side; myMelee = melee; myPow = pow; try { localStorage.setItem('lanshots.gun', gun); localStorage.setItem('lanshots.loadout', JSON.stringify({ s: side, m: melee, p: pow })); } catch {}
-  sendLoadout(); renderGuns();
+  sendLoadout(); renderGuns(); saveSoon();
 }
 const option = (on, fn, picture, name, key) => { const c = el('div', 'opt' + (on ? ' on' : '')); c.append(picture, el('b', '', name)); if (key) c.append(el('kbd', '', key)); return click(c, fn); }; // one choice in a row of pictures
 const powKey = i => touch.on ? '' : keyName(settings.keys['power' + (i + 1)]);
@@ -200,7 +201,7 @@ function renderSkins() { // the skin screen: mine is marked, characters of other
   const me = S.me && S.me.sk, owner = id => S.players.find(p => p.sk === id && !p.bt && p.id !== myId); $('skinTitle').textContent = skinName(me || '');
   put($('skinGrid'), () => skins.map(id => {
     const o = owner(id), t = el('div', 'sk' + (id === me ? ' on' : o ? ' off' : '')); t.append(portrait(id, ''), el('b', '', skinName(id)), el('small', '', id === me ? '' : o ? o.name : ''));
-    return o ? t : click(t, () => { mySkin = id; try { localStorage.setItem('lanshots.skin', id); } catch {} if (net) net.send({ t: 'skin', s: id }); });
+    return o ? t : click(t, () => { mySkin = id; try { localStorage.setItem('lanshots.skin', id); } catch {} saveSoon(); if (net) net.send({ t: 'skin', s: id }); });
   }), JSON.stringify([me, skins, skins.map(id => (owner(id) || {}).name)]));
 }
 function renderOptions() {
@@ -214,7 +215,7 @@ function renderOptions() {
     const off = (key === 'score' && S.opt.mode === 'gun') || (key === 'time' && S.opt.mode === 'bomb') || (key === 'skill' && !S.opt.bots); $(id).style.opacity = off ? 0.35 : 1; // gun game always ends after the last gun
   }
 }
-function show(id) { for (const s of ['s-join', 's-lobby', 's-skins', 's-loadout', 's-match', 's-settings', 's-dead', 's-end', 's-play']) $(s).classList.toggle('show', s === id); }
+function show(id) { for (const s of ['s-join', 's-account', 's-lobby', 's-skins', 's-loadout', 's-match', 's-settings', 's-dead', 's-end', 's-play']) $(s).classList.toggle('show', s === id); }
 function refreshUI() { // decides which screen is visible
   const playing = inMatch();
   if (mouseLocked() && !playing) document.exitPointerLock();
@@ -225,7 +226,7 @@ function refreshUI() { // decides which screen is visible
   $('board').classList.toggle('show', playing && boardOpen && !settingsOpen && !page); if (boardOpen) tables('boardTeams');
   $('closeSettings').textContent = playing ? 'Back to game' : 'Back'; $('leaveMatch').style.display = playing ? '' : 'none'; $('quitGame').style.display = net ? '' : 'none';
   if (settingsOpen) return show('s-settings');
-  if (!net) return show('s-join');
+  if (!net) return show(accOpen ? 's-account' : 's-join');
   if (S.ph === 'ended') {
     $('s-end').className = 'b duo'; const won = S.win === (solo() ? myId : S.me && S.me.team), who = solo() && S.players.find(p => p.id === S.win);
     $('winText').textContent = !S.win ? 'Draw' : won ? 'Victory' : who ? `${who.name} wins` : 'Defeat';
@@ -432,9 +433,18 @@ $('joinForm').onsubmit = e => {
   try { localStorage.setItem('name', name); } catch {}
   const code = codeIn($('room').value); if (priv && $('room').value && !code) { $('status').textContent = 'A room code has 4 letters'; return; }
   $('status').textContent = '';
-  if (touch.on) fullScreen(); if (!net) net = connect(name, mySkin, onMsg, priv ? code || 'new' : '');
+  if (touch.on) fullScreen(); if (!net) net = connect(name, mySkin, onMsg, priv ? code || 'new' : '', accountKey());
   $('name').blur(); refreshUI();
 };
+initAccount({ // what belongs to an account. Shadows and the FPS counter depend on the computer: they stay here
+  collect: () => { const { shadows, showFps, ...set } = settings; return { skin: mySkin, gun: myPick, side: mySide, melee: myMelee, pow: myPow, set }; },
+  apply: d => {
+    if (d.set && typeof d.set === 'object') useSettings({ ...d.set, shadows: settings.shadows, showFps: settings.showFps });
+    if (typeof d.skin === 'string') { mySkin = d.skin; try { localStorage.setItem('lanshots.skin', mySkin); } catch {} }
+    pick({ gun: d.gun, side: SIDEARMS.includes(d.side) ? d.side : mySide, melee: MELEE_IDS.includes(d.melee) ? d.melee : myMelee, pow: Array.isArray(d.pow) && d.pow.length === 2 && d.pow[0] !== d.pow[1] && d.pow.every(k => POWER_IDS.includes(k)) ? d.pow : myPow });
+  },
+  free: () => !net, open: on => { accOpen = on; refreshUI(); }, name: n => { $('name').value = n; try { localStorage.setItem('name', n); } catch {} },
+});
 $('switchTeam').onclick = () => net && S.me && net.send({ t: 'team', team: 3 - S.me.team });
 $('readyBtn').onclick = () => net && S.me && net.send({ t: 'ready', r: S.me.rd ? 0 : 1 });
 $('playBtn').onclick = lockMouse;
@@ -480,7 +490,7 @@ function anywhere(a) { // actions that also work while the mouse is free or I am
 addEventListener('mousedown', e => { if (!mouseLocked()) return; const a = actionOf(settings.keys, 'Mouse' + e.button); if (!anywhere(a)) press(a); });
 addEventListener('mouseup', e => { const a = actionOf(settings.keys, 'Mouse' + e.button); letGo(a); if (a === 'board' && boardOpen) { boardOpen = false; refreshUI(); } });
 addEventListener('keydown', e => {
-  if (e.target.matches && e.target.matches('#name, #room, #xhCode') && e.code !== 'Escape') return; // typing
+  if (e.target.matches && e.target.matches('#name, #room, #xhCode, #accForm input') && e.code !== 'Escape') return; // typing
   if (e.code === 'Backquote') { e.preventDefault(); if (!e.repeat) { setSetting('showFps', !settings.showFps); refreshSettingsUI(); } return; } // ` = FPS counter on / off
   const a = actionOf(settings.keys, e.code); if (a && inMatch() && !settingsOpen && !page) e.preventDefault(); if (e.repeat) return;
   if (e.code === 'Escape' && page) return openPage('');

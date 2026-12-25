@@ -33,11 +33,18 @@
 
   <div id="s-play" class="b"><button class="btn y big" id="playBtn">Click to play</button></div>
 
-  <div id="s-join" class="b duo"><button class="ib corner" data-open="settings" aria-label="Settings" title="Settings" data-ic="gear"></button>
+  <div id="s-join" class="b duo"><button class="ib corner" data-open="settings" aria-label="Settings" title="Settings" data-ic="gear"></button><button class="btn" id="accBtn" style="display:none">Log in</button>
     <form class="join" id="joinForm" autocomplete="off"><div class="f logo">LAN<b>Shots</b><small>.io</small></div>
       <label class="mute" for="name">Your name</label><input id="name" maxlength="16" spellcheck="false">
       <div class="seg" id="roomSeg"><i tabindex="0" role="button">Everyone</i><i tabindex="0" role="button">Private room</i></div><input id="room" maxlength="4" spellcheck="false" autocapitalize="characters" placeholder="Code (empty = new)" aria-label="Room code, empty for a new room">
       <button class="btn y big" id="connect">Join game</button><div class="conn on" id="conn" role="status"><i></i><span>Connected</span></div><div class="mute" id="status"></div></form></div>
+
+  <div id="s-account" class="b duo"><form class="join" id="accForm"><div class="f" id="accTitle"></div>
+      <div class="seg" id="accSeg"><i tabindex="0" role="button">Log in</i><i tabindex="0" role="button">New account</i></div>
+      <input id="accName" maxlength="16" spellcheck="false" autocomplete="username" placeholder="Name" aria-label="Name"><input id="accPass" type="password" maxlength="100" placeholder="Password" aria-label="Password"><input id="accFresh" type="password" maxlength="100" autocomplete="new-password" placeholder="New password" aria-label="New password">
+      <div id="accStats"></div><button class="btn y big" id="accGo">Log in</button>
+      <div id="accMore"><button class="btn" type="button" id="accOut">Log out</button><button class="btn sm" type="button" id="accChange">Change password</button><button class="btn sm" type="button" id="accDelete">Delete account</button></div>
+      <button class="btn" type="button" id="accBack">Back</button><div class="mute" id="accNote" role="status"></div></form></div>
 
   <div id="s-lobby" class="b duo">
     <div class="lbar"><div class="f logo sm">LAN<b>Shots</b></div>

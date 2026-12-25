@@ -37,6 +37,7 @@ Run `start-with-windows.bat` once on the PC that hosts: the server then starts b
 - Join, choose your character (each one can be worn by one player) and your loadout at the bottom of the lobby, press "I'm ready". The match starts when everyone is ready.
 - Loadout: a main gun, a sidearm and two powers (Dash, Heal, Smoke, Flash, Scan, Shield, Grenade). Changes count from your next life; B opens it during a match.
 - Private room (start page): play only with your friends. Leave the code empty for a new room, or type the 4 letters of your friends. In the lobby, the blue button copies the link or the code to send. Works on the LAN and online, up to 10 players per room; everybody with the code can join.
+- Account (start page, "Log in"): only in the always-online version. Name + password, no email. It keeps your character, loadout, settings, matches, wins and kills, so you find them again on every device. Playing without an account still works. Passwords are only stored as a salted hash, so nobody can look up a forgotten password: choose one that you remember, and do not use one from another website. You can delete your account at any time (code: `cloud/account.js`, `client/src/account.js`).
 - "Change match" in the lobby: map, mode, powers on / off, time, kills, bots.
 - Modes:
   - Teams: most kills. Solo: everyone against everyone. Guns: two kills give you the next gun.

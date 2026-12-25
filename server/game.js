@@ -11,8 +11,8 @@ import { Objectives } from './modes.js';
 export const ROOM_PATH = /^\/play(?:\/([A-Z]{4}))?$/; // where players connect: /play = the room for everybody, /play/ABCD = a private room
 const MAX_PLAYERS = 10, MAX_LINKS = 60; // links = connections: online a player opens a few, keeps the quickest and closes the others (client/src/net.js)
 
-// maps = [{ file, name }], SKINS = [names], loadMap(file) -> GameMap, link = online address ('' = LAN only), room = code of a private room ('' = the room for everybody), env = numbers for tests (END_MS, MIN_MS, WIN_SCORE, PING_MS)
-export function createGame({ maps, skins: SKINS, loadMap, link = '', room = '', env = {} }) {
+// maps = [{ file, name }], SKINS = [names], loadMap(file) -> GameMap, link = online address ('' = LAN only), room = code of a private room ('' = the room for everybody), played(acc, result) = saves the result of somebody with an account, env = numbers for tests (END_MS, MIN_MS, WIN_SCORE, PING_MS)
+export function createGame({ maps, skins: SKINS, loadMap, link = '', room = '', played = null, env = {} }) {
 // ---- Multiplayer, teams, combat. Clients report position; the SERVER decides hits, health, kills, ammo and match state. ----
 const loaded = new Map(); let map = loadMap(MAP_FILE); loaded.set(MAP_FILE, map);
 function useMap(file) { // choose another arena in the lobby
@@ -266,7 +266,9 @@ function timeUp() { // higher score wins, equal = draw
   if (!solo()) return endMatch(score[0] > score[1] ? 1 : score[1] > score[0] ? 2 : 0);
   const [a, b] = named().filter(p => p.inGame).sort((x, y) => y.k - x.k); endMatch(a && a.k > (b ? b.k : 0) ? a.id : 0);
 }
+function record(p, done, won) { if (played && p.acc && p.inGame) played(p.acc, { m: done ? 1 : 0, w: won ? 1 : 0, k: p.k, d: p.d }); } // leaving early: only kills and deaths count
 function endMatch(w) { // w = winning team (solo modes: player id), 0 = draw
+  for (const p of humans()) record(p, true, w && w === (solo() ? p.id : p.team));
   phase = 'ended'; powers.clear(); kunais.clear(); goals.clear(); winner = w; matchEnd = 0; endReturn = Date.now() + END_SCREEN_MS;
   for (const p of named()) { p.alive = false; p.st = 'dead'; }
   setTimeout(() => { if (phase === 'ended') toLobby(); }, END_SCREEN_MS);
@@ -288,7 +290,7 @@ function connect(ws) {
     if (m.t === 'join' && !p.name) {
       if (humans().length >= MAX_PLAYERS) return full(); // somebody else took the last place
       const skin = freeSkin(), people = humans(), team = people.filter(q => q.team === 2).length < people.filter(q => q.team === 1).length ? 2 : 1; // the team with fewer people
-      p.name = freeName(String(m.name || '').trim().slice(0, 16) || 'Player'); p.skin = skin; p.team = team; takeSkin(p, m.skin);
+      p.name = freeName(String(m.name || '').trim().slice(0, 16) || 'Player'); p.skin = skin; p.team = team; takeSkin(p, m.skin); if (typeof m.acc === 'string' && m.acc.length < 120) p.acc = m.acc; // the key of an account: never sent to anybody
       if (phase === 'lobby') syncBots(); // during a match a bot makes room when you really join
     } else if (!p.name) {
       return;
@@ -316,7 +318,7 @@ function connect(ws) {
       if (phase === 'lobby') { p.ready = !!m.r; checkReady(); }
       else if (phase === 'playing' && !p.inGame) { p.k = p.d = p.a = p.shots = p.hitsN = p.streak = p.multi = 0; p.inGame = true; syncBots(); respawn(p); if (!p.alive) send(p, { t: 'died', by: '', respawnMs: -1 }); }
     } else if (m.t === 'leave') { // leave the match, but stay in the room
-      if (phase === 'playing' && p.inGame) { p.alive = p.inGame = p.ready = false; p.hp = 0; p.sl = p.ads = 0; p.by.clear(); goals.left(p); setState(p, 'dead'); afterLeaving(); }
+      if (phase === 'playing' && p.inGame) { record(p); p.alive = p.inGame = p.ready = false; p.hp = 0; p.sl = p.ads = 0; p.by.clear(); goals.left(p); setState(p, 'dead'); afterLeaving(); }
     } else if (m.t === 'spawn') { // Space on the death screen
       if (phase === 'playing' && p.inGame && !p.alive && now >= p.spawnAt) respawn(p);
     } else if (m.t === 'state' && p.alive) {
@@ -337,7 +339,7 @@ function connect(ws) {
     }
   });
   ws.on('close', () => {
-    players.delete(p.id); afterLeaving(); if (!humans().length && ![...players.values()].some(q => !q.bot)) halt();
+    if (phase === 'playing') record(p); players.delete(p.id); afterLeaving(); if (!humans().length && ![...players.values()].some(q => !q.bot)) halt();
   });
   ws.on('error', () => {});
 }

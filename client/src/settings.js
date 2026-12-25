@@ -9,15 +9,16 @@ export const DEFAULTS = {
   xh: XH_DEFAULT, keys: DEFAULT_KEYS, touchPos: {}, // touchPos: buttons that were moved (touch.js)
 };
 export const settings = JSON.parse(JSON.stringify(DEFAULTS));
-try { // merge saved values over the defaults
-  const saved = JSON.parse(localStorage.getItem(KEY) || '{}');
+function use(saved) { // merge saved values over the defaults
   for (const k of Object.keys(DEFAULTS)) {
     if (k === 'xh') settings.xh = cleanCrosshair(saved.xh);
     else if (k === 'keys') settings.keys = cleanKeys(saved.keys);
-    else if (k === 'touchPos') { for (const [id, p] of Object.entries(saved.touchPos || {})) if (p && [p.x, p.y, p.s].every(Number.isFinite)) settings.touchPos[id] = { x: p.x, y: p.y, s: p.s }; }
+    else if (k === 'touchPos') { settings.touchPos = {}; for (const [id, p] of Object.entries(saved.touchPos || {})) if (p && [p.x, p.y, p.s].every(Number.isFinite)) settings.touchPos[id] = { x: p.x, y: p.y, s: p.s }; }
     else if (k in saved && typeof saved[k] === typeof DEFAULTS[k]) settings[k] = saved[k];
   }
-} catch {}
+}
+try { use(JSON.parse(localStorage.getItem(KEY) || '{}')); } catch {}
+export function useSettings(saved) { use(saved); store(); render(); changed(); } // from an account
 const getPath = (o, path) => path.split('.').reduce((a, k) => a[k], o);
 const setPath = (o, path, v) => { const ks = path.split('.'), last = ks.pop(); ks.reduce((a, k) => a[k], o)[last] = v; };
 
@@ -48,7 +49,8 @@ const rowsOf = name => (document.body.classList.contains('touch') && TOUCH_TABS[
 
 let changed = () => {}, tab = 'gameplay';
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
-export function setSetting(key, value) { setPath(settings, key, value); try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch {} changed(); }
+export function setSetting(key, value) { setPath(settings, key, value); store(); changed(); }
+function store() { try { localStorage.setItem(KEY, JSON.stringify(settings)); } catch {} }
 export function click(e, fn) { e.tabIndex = 0; e.setAttribute('role', 'button'); e.onclick = fn; e.onkeydown = k => { if (k.code === 'Enter' || k.code === 'Space') { k.preventDefault(); fn(); } }; return e; }
 
 // Presets, preview and share code of the crosshair page. Returns the function that redraws them after a change.

@@ -10,7 +10,7 @@ const second = online ? fetch('./entrance').then(r => r.ok ? r.text() : '').then
 
 // room: '' = the room for everybody, 'ABCD' = the private room with this code, 'new' = a private room of my own. Then every connection
 // asks for another code: Cloudflare puts each room on some computer, and the quickest one is kept. The others stay empty and disappear.
-export function connect(name, skin, onMsg, room = '') {
+export function connect(name, skin, onMsg, room = '', acc) { // acc = key of my account
   const fresh = room === 'new', path = () => room ? '/' + (fresh ? newCode() : room) : '';
   let ws = null, on = true, timer = 0, full = false; const tries = []; // ws = the connection we play on, on = false: we left, ignore everything that still arrives
   const say = (to, o) => { if (to && to.readyState === 1) to.send(JSON.stringify(o)); };
@@ -18,7 +18,7 @@ export function connect(name, skin, onMsg, room = '') {
   const stop = () => { on = false; clearTimeout(timer); for (const q of tries) q.ws.close(); };
   const take = q => { // play on this one
     if (ws || !on) return; ws = q.ws; clearTimeout(timer); for (const o of tries) if (o !== q) o.ws.close();
-    say(ws, { t: 'join', name, skin }); for (const m of q.kept) onMsg(m);
+    say(ws, { t: 'join', name, skin, acc }); for (const m of q.kept) onMsg(m);
   };
   const choose = () => { const l = tries.filter(q => q.ms.length > 1).sort((a, b) => mean(a) - mean(b)); if (l.length) take(l[0]); else timer = setTimeout(choose, 500); };
   const open = (url, only) => {
