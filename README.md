@@ -23,6 +23,11 @@ Good to know: the free plan is enough for about 25 hours of play per day, added 
 
 If the repository belongs to a GitHub organisation that you do not own: fork it to your own account and connect the fork. After each new version, open the fork on GitHub and click "Sync fork" > "Update branch"; Cloudflare then updates the game.
 
+If the game feels slow online although the internet is fine: some providers send the `workers.dev` address on a long detour. The game already opens a few connections when you join and keeps the quickest one. A second address with another way in helps more:
+1. Workers & Pages > Create > Pages > upload the folder `cloud/entrance`. You get an address like `something.pages.dev`.
+2. In the settings of that Pages project: a service binding `GAME` to the Worker of the game, and a variable `HOME_AT` with the address of the game (`https://...`, no `/` at the end). Then deploy it once more.
+3. In the settings of the Worker of the game: a secret `PLAY_AT` with the name of the second address (`something.pages.dev`). Players still open the first address.
+
 If the new address refuses a secure connection for hours: Workers & Pages > "Your subdomain" > Change, and choose another name. That made Cloudflare issue the certificate at once.
 
 ## LAN server without starting it by hand
@@ -47,11 +52,12 @@ Run `start-with-windows.bat` once on the PC that hosts: the server then starts b
 - All gameplay numbers are in `client/src/config.js`.
 - Slow PC? Settings > Video, sound > Shadows > Off. (Auto does this by itself.)
 
-## Adding real sounds
+## Changing sounds
+All sounds are files in `client/assets/sounds/` (where they come from: `README.txt` there). To use another one:
 1. Copy the files into `client/assets/sounds/`, named after the sound they replace, `.ogg`, `.mp3` or `.wav` (`.wav` files are big: only for short sounds).
-2. Hard-refresh the browser. Every sound without a file keeps its generated sound.
+2. Delete the old files with that name and run `check-files.bat`. Hard-refresh the browser. A sound without any file gets a simple generated sound.
 
-Several versions of one sound: `step_1.ogg`, `step_2.ogg`, ... A random one is played each time.
+Several versions of one sound: `step_1.wav`, `step_2.wav`, ... A random one is played each time, never the same one twice in a row.
 
 Names: shot (rifle), shot_smg, shot_shotgun, shot_sniper, shot_pistol, shot_ak, shot_burst, shot_heavy, shot_sawed, shot_dmr, shot_revolver (these six use the file of a similar gun if they have none), swing, thump (bat), flag, lost, beep (bomb), dash, heal, throw, kunai, stick (kunai hits a wall), smoke, flash, ring, boom, scan, seen, shield, ready, ui, whizz, impact, shell, switch, magout, magin, bolt, pump (shotgun), dry, ads, step, land, slide, pad, hit, headshot, kill, medal, assist, hurt, heart, death, fall, spawn, tick, minute, start, win, lose, levelup.
 

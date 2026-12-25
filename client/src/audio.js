@@ -1,6 +1,5 @@
-// All sounds are made with WebAudio (no files, works offline).
-// REAL SOUND FILES: put <name>.ogg, .mp3 or .wav into client/assets/sounds/. The file then replaces the generated sound with the same name (names: see
-// SOUNDS below). step_1.ogg, step_2.ogg ... = several versions, a random one is played each time.
+// The sounds are files in client/assets/sounds/: <name>.wav (or .ogg, .mp3), or step_1.wav, step_2.wav ... = several versions, played in turn at random.
+// SOUNDS below makes a simple stand-in with WebAudio for a name that has no file (or as long as the files are still loading).
 let ctx = null, master = null, noiseBuf = null, volume = 0.6, room = null, drive = null;
 const files = {}; // name -> [AudioBuffer, ...]
 
@@ -26,7 +25,9 @@ export function initAudio() { // call from a click / key press (browsers block a
 async function loadFiles() {
   try {
     const r = await fetch('./assets/sounds/list.json'); if (!r.ok) return;
-    for (const f of await r.json()) try { const b = await ctx.decodeAudioData(await (await fetch('./assets/sounds/' + encodeURIComponent(f))).arrayBuffer()); (files[f.replace(/\.\w+$/, '').replace(/_\d+$/, '')] ??= []).push(b); } catch (e) { console.warn('Could not load sound', f, e); }
+    const todo = (await r.json()).sort((a, b) => b.startsWith('shot') - a.startsWith('shot')); // the guns first
+    const next = async () => { for (let f; (f = todo.shift());) try { const b = await ctx.decodeAudioData(await (await fetch('./assets/sounds/' + encodeURIComponent(f))).arrayBuffer()); (files[f.replace(/\.\w+$/, '').replace(/_\d+$/, '')] ??= []).push(b); } catch (e) { console.warn('Could not load sound', f, e); } };
+    for (let i = 0; i < 8; i++) next(); // 8 at the same time: much quicker over the internet
   } catch {}
 }
 export function setVolume(v) { volume = v; if (master) master.gain.value = v; }
@@ -68,6 +69,7 @@ const chime = (o, t, notes, gap, len, gain) => notes.forEach((f, i) => tone(o, t
 // A gun without its own sound file uses the file of a similar gun (if there is one), a little higher or lower.
 const LIKE = { shot_ak: ['shot', 0.9], shot_burst: ['shot', 1.08], shot_heavy: ['shot_smg', 0.86], shot_sawed: ['shot_shotgun', 0.9], shot_dmr: ['shot_sniper', 1.15], shot_revolver: ['shot_pistol', 0.8] };
 const WET = { shot_ak: 0.4, shot_burst: 0.35, shot_heavy: 0.3, shot_sawed: 0.6, shot_dmr: 0.6, shot_revolver: 0.5, boom: 0.9, flash: 0.5, shield: 0.3, scan: 0.5, shot: 0.35, shot_smg: 0.25, shot_shotgun: 0.5, shot_sniper: 0.8, shot_pistol: 0.35, kill: 0.15, death: 0.3 }; // how much echo
+const TUNES = new Set(['heal', 'shield', 'scan', 'seen', 'ready', 'ring', 'headshot', 'kill', 'assist', 'medal', 'levelup', 'start', 'minute', 'flag', 'lost', 'win', 'lose', 'beep', 'spawn']); // always the same pitch, the others change a little each time
 const SOUNDS = {
   shot: (o, t) => blast(o, t, { crack: 2400, body: 1300, dur: 0.2, low: 52, lowDur: 0.13, clack: 0.045 }),
   shot_smg: (o, t) => blast(o, t, { crack: 3100, body: 1700, dur: 0.11, low: 75, lowDur: 0.08, clack: 0.035 }),
@@ -131,12 +133,17 @@ const SOUNDS = {
   tick: (o, t) => click(o, t, 2000, 0.3),
 };
 
-// opts: { gain (0..1), pan (-1..1), delay (seconds), dist (metres) }
+const lastOne = {}, lastShot = new Map(); // sound name -> the version that was just played, player id -> the output of their last shot
+// opts: { gain (0..1), pan (-1..1), delay (seconds), dist (metres), who (player id, for shots: the next shot of the same player fades out the one before, so that rapid fire stays clear) }
 export function sfx(name, opts = {}) {
   if (!ctx || !SOUNDS[name]) return;
   const [like, rate] = files[name] ? [name, 1] : LIKE[name] || ['', 1], list = files[like];
-  const out = dest({ wet: (WET[name] || 0) * (list ? 0.35 : 1), ...opts }), t = ctx.currentTime + (opts.delay || 0); // recordings already have their own echo
-  if (list) { const s = ctx.createBufferSource(); s.buffer = list[Math.floor(Math.random() * list.length)]; s.playbackRate.value = rate * vary(0.03); s.connect(out); s.start(t); } else SOUNDS[name](out, t);
+  const out = dest({ wet: (WET[name] || 0) * (list ? 0.4 : 1), ...opts }), t = ctx.currentTime + (opts.delay || 0); // the files already have some echo of their own
+  if (opts.who !== undefined) { const p = lastShot.get(opts.who); if (p) p.gain.setTargetAtTime(p.gain.value * 0.25, t, 0.025); lastShot.set(opts.who, out); }
+  if (list) {
+    let i = Math.floor(Math.random() * list.length); if (list.length > 1 && i === lastOne[like]) i = (i + 1) % list.length; lastOne[like] = i; // never the same version twice in a row
+    const s = ctx.createBufferSource(); s.buffer = list[i]; s.playbackRate.value = rate * (TUNES.has(name) ? 1 : vary(0.03)); s.connect(out); s.start(t);
+  } else SOUNDS[name](out, t);
   return out;
 }
 // Announcer: the voice built into Windows. Voices that need the internet are never used; without a local voice it stays silent.

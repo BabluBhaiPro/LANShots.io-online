@@ -229,7 +229,7 @@ function refreshUI() { // decides which screen is visible
     const n = S.players.length, ready = S.players.filter(p => p.rd).length, running = S.ph === 'playing', empty = solo() ? n < 2 : [1, 2].some(t => !S.players.some(p => p.team === t));
     $('copyLink').style.display = link ? '' : 'none'; renderGuns();
     put($('chipSkin'), () => [S.me ? portrait(S.me.sk) : el('span'), el('b', '', 'Character')], (S.me && S.me.sk) || '');
-    $('readyText').textContent = running ? 'A match is running' : empty ? (solo() ? 'You need one more player or bots' : 'Both teams need a player or bots') : `${ready} of ${n} ready`;
+    $('readyText').textContent = !S.me ? 'Connecting' : running ? 'A match is running' : empty ? (solo() ? 'You need one more player or bots' : 'Both teams need a player or bots') : `${ready} of ${n} ready`;
     $('readyBtn').textContent = running ? 'Join match' : S.me && S.me.rd ? 'Not ready' : "I'm ready"; $('readyBtn').disabled = !S.me; $('readyBtn').classList.toggle('y', running || !(S.me && S.me.rd));
     return show('s-lobby');
   }
@@ -260,7 +260,7 @@ function tracer(m) { // one line per pellet, from the real barrel tip; marks and
 }
 function myShot() { // everything I see and hear when my gun fires
   if (curW.melee) { vm.fire(); return sfx('swing'); }
-  vm.fire(); player.kick(); sfx(shotSound(curW.id)); actionSound(curW.id); if (curW.semi) firing = false; // pistol: one shot per click
+  vm.fire(); player.kick(); sfx(shotSound(curW.id), { who: myId }); actionSound(curW.id); if (curW.semi) firing = false; // pistol: one shot per click
   const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion), eject = () => fx.casing(new THREE.Vector3(0.17, -0.11, -0.45).applyMatrix4(camera.matrixWorld), right, curW.id === 'shotgun', p => sfx('shell', { gain: 0.5, dist: p.distanceTo(camera.position) }));
   if (curW.id === 'shotgun') setTimeout(eject, 330); else if (curW.id === 'sniper') setTimeout(eject, 620); else eject();
 }
@@ -376,7 +376,7 @@ const onMsg = m => {
   else if (m.t === 'shotFired') {
     if (m.melee) { batSwing(m); if (m.id !== myId) remotes.fired(m.id); else if (mine.open > 0) mine.open--; else myShot(); }
     else if (m.id === myId) { tracer(m); if (mine.open > 0) mine.open--; else myShot(); }
-    else { remotes.fired(m.id); tracer(m); const r = remotes.map.get(m.id), at = spatial(m.o[0], m.o[1], m.o[2]); sfx(shotSound(r ? r.wid : 'rifle'), at); if (r) actionSound(r.wid, at); }
+    else { remotes.fired(m.id); tracer(m); const r = remotes.map.get(m.id), at = spatial(m.o[0], m.o[1], m.o[2]); sfx(shotSound(r ? r.wid : 'rifle'), { ...at, who: m.id }); if (r) actionSound(r.wid, at); }
   }
   else if (m.t === 'hit') {
     if (m.k === 'dealt') {

@@ -8,7 +8,7 @@ import { Powers } from './powers.js';
 import { Kunais } from './kunai.js';
 import { Objectives } from './modes.js';
 
-const MAX_PLAYERS = 10;
+const MAX_PLAYERS = 10, MAX_LINKS = 60; // links = connections: online a player opens a few, keeps the quickest and closes the others (client/src/net.js)
 
 // maps = [{ file, name }], SKINS = [names], loadMap(file) -> GameMap, link = online address ('' = LAN only), env = numbers for tests (END_MS, MIN_MS, WIN_SCORE, PING_MS)
 export function createGame({ maps, skins: SKINS, loadMap, link = '', env = {} }) {
@@ -274,7 +274,8 @@ function endMatch(w) { // w = winning team (solo modes: player id), 0 = draw
 // ---------------- connections ----------------
 // ws needs: send(text, options), close(), terminate(), ping(), readyState, far, on('message' | 'close' | 'pong' | 'error')
 function connect(ws) {
-  if ([...players.values()].filter(p => !p.bot).length >= MAX_PLAYERS) { ws.send(JSON.stringify({ t: 'full' })); return ws.close(); }
+  const full = () => { ws.send(JSON.stringify({ t: 'full' })); ws.close(); };
+  if (humans().length >= MAX_PLAYERS || [...players.values()].filter(p => !p.bot).length >= MAX_LINKS) return full();
   const p = newPlayer(ws); run();
   send(p, { t: 'welcome', id: p.id, maps, skins: SKINS, link }); let count = 0, second = 0;
   ws.on('pong', () => { p.online = true; });
@@ -284,6 +285,7 @@ function connect(ws) {
     const now = Date.now(); if (now - second > 1000) { second = now; count = 0; } if (++count > 500) return ws.terminate(); // nobody can flood the server
     if (m.t === 'ping') return send(p, { t: 'pong', c: Number(m.c) || 0 });
     if (m.t === 'join' && !p.name) {
+      if (humans().length >= MAX_PLAYERS) return full(); // somebody else took the last place
       const skin = freeSkin(), people = humans(), team = people.filter(q => q.team === 2).length < people.filter(q => q.team === 1).length ? 2 : 1; // the team with fewer people
       p.name = freeName(String(m.name || '').trim().slice(0, 16) || 'Player'); p.skin = skin; p.team = team; takeSkin(p, m.skin);
       if (phase === 'lobby') syncBots(); // during a match a bot makes room when you really join

@@ -1,12 +1,14 @@
 // The always-online version: the same game (server/game.js), but on Cloudflare instead of a PC. Set up with wrangler.jsonc, see README.md "Always online".
-// Cloudflare hands out the files in client/ by itself. Only /play comes here: that is the connection of a player (client/src/net.js).
+// Cloudflare hands out the files in client/ by itself. Only /play and /entrance come here: the connection of a player (client/src/net.js).
 import { createGame } from '../server/game.js';
 import { GameMap } from '../client/src/map.js';
 import { MAPS, SKINS } from './lists.js';
 
 export default {
   fetch(req, env) {
-    if (new URL(req.url).pathname !== '/play') return env.ASSETS.fetch(req);
+    const { pathname } = new URL(req.url);
+    if (pathname === '/entrance') return new Response(env.PLAY_AT || '', { headers: { 'cache-control': 'no-store' } }); // the second address for the same room, if there is one (cloud/entrance)
+    if (pathname !== '/play') return env.ASSETS.fetch(req);
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('Open the start page to play', { status: 426 });
     return env.ROOM.get(env.ROOM.idFromName('room'), { locationHint: 'apac' }).fetch(req); // one room for everybody. apac = the computer is in Asia (only the very first visit decides)
   },
