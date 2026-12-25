@@ -6,7 +6,7 @@ import os from 'node:os';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from './vendor/ws/wrapper.mjs';
-import { createGame } from './game.js';
+import { createGame, ROOM_PATH } from './game.js';
 import { listMaps, listSkins, listSounds, loadMap } from './assets.js';
 import { startTunnel } from './online.js';
 
@@ -40,9 +40,20 @@ const server = http.createServer((req, res) => {
   });
 });
 
-const game = createGame({ maps: listMaps(root), skins: listSkins(root), loadMap: file => loadMap(root, file), env: process.env });
+// Rooms: '' = the one for everybody, 'ABCD' = a private room. A private room begins with its first player and is forgotten a minute after the last one left.
+const rooms = new Map(), loaded = new Map(), MAX_ROOMS = 20; let link = '';
+const mapOf = file => { if (!loaded.has(file)) loaded.set(file, loadMap(root, file)); return loaded.get(file); }; // all rooms share the maps
+function roomOf(code) {
+  if (!rooms.has(code)) { if (rooms.size > MAX_ROOMS) for (const [c, r] of rooms) if (c && r.empty()) rooms.delete(c); if (rooms.size > MAX_ROOMS) return null; rooms.set(code, createGame({ maps: listMaps(root), skins: listSkins(root), loadMap: mapOf, link, room: code, env: process.env })); }
+  return rooms.get(code);
+}
+const game = roomOf('');
 const wss = new WebSocketServer({ server, maxPayload: 4096, perMessageDeflate: { threshold: 400, serverMaxWindowBits: 13, zlibDeflateOptions: { level: 4, memLevel: 7 } } }); // compressed (about a quarter of the size), but only for online players: the LAN is fast enough
-wss.on('connection', (ws, req) => { ws.far = !!(req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for']); game.connect(ws); }); // far = came through the online link
+wss.on('connection', (ws, req) => { ws.far = !!(req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for']);
+  const url = req.url.split('?')[0], code = (ROOM_PATH.exec(url) || [])[1] || '', room = roomOf(code); if (!code && url.startsWith('/play/')) return ws.close(); // a wrong code must never end in the room for everybody
+  if (!room) { ws.send('{"t":"full"}'); return ws.close(); }
+  room.connect(ws); if (code) ws.on('close', () => setTimeout(() => { if (rooms.get(code) === room && room.empty()) rooms.delete(code); }, 60000).unref());
+}); // far = came through the online link
 wss.on('error', () => {}); // reported by server.on('error') below
 game.prepare(); // the walking map, before anybody joins
 server.on('error', e => { console.log(e.code === 'EADDRINUSE' ? `Port ${PORT} is already in use. The server is probably running in another window: close that one first.` : e.message); process.exit(1); });
@@ -50,5 +61,5 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log('LANSHOTS.IO server running. Players join at:');
   for (const n of Object.values(os.networkInterfaces()).flat())
     if (n.family === 'IPv4' && !n.internal) console.log(`  http://${n.address}:${PORT}`);
-  if (process.argv.includes('--online')) startTunnel(PORT, game.setLink);
+  if (process.argv.includes('--online')) startTunnel(PORT, url => { link = url; for (const r of rooms.values()) r.setLink(url); });
 });

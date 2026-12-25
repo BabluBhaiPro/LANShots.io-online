@@ -3,7 +3,8 @@
 // It needs two settings there: GAME = service binding to the Worker with the game, HOME_AT = the address of the game, https://... without a / at the end.
 export default {
   fetch(req, env) {
-    if (new URL(req.url).pathname === '/play' && req.headers.get('Upgrade') === 'websocket') return env.GAME.fetch(new Request(env.HOME_AT + '/play', req));
+    const { pathname } = new URL(req.url);
+    if (/^\/play(\/[A-Z]{4})?$/.test(pathname) && req.headers.get('Upgrade') === 'websocket') return env.GAME.fetch(new Request(env.HOME_AT + pathname, req));
     return Response.redirect(env.HOME_AT + '/', 302); // somebody typed this address: on to the game
   },
 };

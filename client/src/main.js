@@ -110,9 +110,19 @@ function openPage(p) { // '' = back to where I was (in a match: play on)
 }
 document.querySelectorAll('[data-page]').forEach(b => { b.onclick = () => openPage(b.dataset.page); });
 addEventListener('click', e => { if (e.target.closest && e.target.closest('.btn, .ib, .chip, .sum, .slot, .opt, .seg i, .tab, .sk')) sfx('ui'); });
+// ---------- private rooms: friends with the same code, or the same link (address#ABCD), play among themselves ----------
+let room = '', copied = false, copyT = 0; // room = the private room I am in ('' = with everybody)
+const codeIn = s => (String(s).toUpperCase().match(/^#?([A-Z]{4})$/) || [])[1] || '';
+const local = /^(localhost|127\.)/.test(location.hostname), invite = () => !room ? link : link || !local ? `${link || location.origin}/#${room}` : room; // localhost means nothing to the others: only the code
+let priv = false; function setPrivate(on) { priv = on; [...$('roomSeg').children].forEach((e, i) => e.classList.toggle('on', (i === 1) === on)); $('room').style.display = on ? '' : 'none'; }
+const fromLink = () => { const c = codeIn(location.hash); if (c) $('room').value = c; setPrivate(!!c); }; fromLink(); addEventListener('hashchange', () => { if (!net) fromLink(); });
+[...$('roomSeg').children].forEach((e, i) => { const go = () => { setPrivate(i === 1); $('status').textContent = ''; }; e.onclick = go; e.onkeydown = k => { if (k.key === 'Enter' || k.key === ' ') { k.preventDefault(); go(); } }; });
+$('room').oninput = () => { $('room').value = $('room').value.replace(/[^a-z]/gi, '').toUpperCase(); };
+function inRoom(code) { room = code; if (code) $('room').value = code; history.replaceState(null, '', location.pathname + location.search + (code ? '#' + code : '')); } // the address in the browser is the invitation too
 $('copyLink').onclick = () => { // navigator.clipboard does not exist on http pages
-  const i = document.createElement('input'); i.value = link; i.style.cssText = 'position:fixed;opacity:0'; document.body.append(i); i.select(); let ok = false; try { ok = document.execCommand('copy'); } catch {} i.remove();
-  $('copyLink').textContent = ok ? 'Copied' : link; setTimeout(() => { $('copyLink').textContent = 'Copy online link'; }, ok ? 1300 : 15000);
+  const url = invite(); if (touch.on && navigator.share && /^https/.test(url)) return navigator.share({ url }).catch(() => {}); // phones: straight to WhatsApp and the like
+  const i = document.createElement('input'); i.value = url; i.style.cssText = 'position:fixed;opacity:0'; document.body.append(i); i.select(); let ok = false; try { ok = document.execCommand('copy'); } catch {} i.remove();
+  $('copyLink').textContent = ok ? 'Copied' : url; copied = true; clearTimeout(copyT); copyT = setTimeout(() => { copied = false; refreshUI(); }, ok ? 1300 : 15000);
 };
 document.querySelectorAll('[data-quit]').forEach(b => { b.onclick = () => quit('You left the game'); });
 document.querySelectorAll('[data-open]').forEach(b => { b.onclick = () => { openTab('gameplay'); settingsOpen = true; refreshUI(); }; });
@@ -227,7 +237,7 @@ function refreshUI() { // decides which screen is visible
   if (!playing) { // lobby (also for people who join while a match is running)
     fillTeam($('lobbyRed'), 1, false); fillTeam($('lobbyBlue'), 2, false); renderOptions();
     const n = S.players.length, ready = S.players.filter(p => p.rd).length, running = S.ph === 'playing', empty = solo() ? n < 2 : [1, 2].some(t => !S.players.some(p => p.team === t));
-    $('copyLink').style.display = link ? '' : 'none'; renderGuns();
+    $('copyLink').style.display = link || room ? '' : 'none'; if (!copied) $('copyLink').textContent = room ? `Room ${room}  ·  ${touch.on ? 'Invite' : invite() === room ? 'Copy code' : 'Copy link'}` : 'Copy online link'; renderGuns();
     put($('chipSkin'), () => [S.me ? portrait(S.me.sk) : el('span'), el('b', '', 'Character')], (S.me && S.me.sk) || '');
     $('readyText').textContent = !S.me ? 'Connecting' : running ? 'A match is running' : empty ? (solo() ? 'You need one more player or bots' : 'Both teams need a player or bots') : `${ready} of ${n} ready`;
     $('readyBtn').textContent = running ? 'Join match' : S.me && S.me.rd ? 'Not ready' : "I'm ready"; $('readyBtn').disabled = !S.me; $('readyBtn').classList.toggle('y', running || !(S.me && S.me.rd));
@@ -313,7 +323,7 @@ const onMsg = m => {
   if (m.t === 'link') { link = m.url; refreshUI(); }
   else if (m.t === 'shotFired' && m.id === myId && curW.burst && (burstT = performance.now(), burstLeft = (burstLeft > 0 ? burstLeft : curW.burst) - 1, false)) {}
   else if (m.t === 'pong') { const ms = performance.now() - m.c; rtt = rtt ? rtt + (ms - rtt) * 0.3 : ms; }
-  else if (m.t === 'welcome') { myId = m.id; maps = m.maps || []; skins = m.skins || []; link = m.link || ''; rtt = late = 0; mine.open = 0; sendLoadout(); }
+  else if (m.t === 'welcome') { myId = m.id; maps = m.maps || []; skins = m.skins || []; link = m.link || ''; inRoom(m.room || ''); rtt = late = 0; mine.open = 0; sendLoadout(); }
   else if (m.t === 'power') powerUsed(m);
   else if (m.t === 'kunai') kunaiThrown(m);
   else if (m.t === 'kunaiHit') { pfx.kunaiHit(m); sfx('thump', { ...spatial(m.x, m.y, m.z) }); }
@@ -403,7 +413,7 @@ const onMsg = m => {
     $('deadGuns').style.display = S.opt.mode === 'gun' ? 'none' : ''; deadUntil = wait ? Infinity : performance.now() + m.respawnMs; refreshUI();
   }
   else if (m.t === 'full' || m.t === 'closed') {
-    quit(m.t === 'full' ? 'Server full (10 players max)' : 'The connection was lost'); if (m.t === 'closed') showConn(false); // checkConn turns it green again
+    quit(m.t === 'full' ? priv ? 'This room is full (10 players)' : 'This room is full (10 players). A private room is still possible' : 'The connection was lost'); if (m.t === 'closed') showConn(false); // checkConn turns it green again
   }
 };
 
@@ -420,8 +430,9 @@ $('joinForm').onsubmit = e => {
   e.preventDefault(); initAudio();
   const name = $('name').value.trim().slice(0, 16) || 'Player';
   try { localStorage.setItem('name', name); } catch {}
+  const code = codeIn($('room').value); if (priv && $('room').value && !code) { $('status').textContent = 'A room code has 4 letters'; return; }
   $('status').textContent = '';
-  if (touch.on) fullScreen(); if (!net) net = connect(name, mySkin, onMsg);
+  if (touch.on) fullScreen(); if (!net) net = connect(name, mySkin, onMsg, priv ? code || 'new' : '');
   $('name').blur(); refreshUI();
 };
 $('switchTeam').onclick = () => net && S.me && net.send({ t: 'team', team: 3 - S.me.team });
@@ -469,7 +480,7 @@ function anywhere(a) { // actions that also work while the mouse is free or I am
 addEventListener('mousedown', e => { if (!mouseLocked()) return; const a = actionOf(settings.keys, 'Mouse' + e.button); if (!anywhere(a)) press(a); });
 addEventListener('mouseup', e => { const a = actionOf(settings.keys, 'Mouse' + e.button); letGo(a); if (a === 'board' && boardOpen) { boardOpen = false; refreshUI(); } });
 addEventListener('keydown', e => {
-  if (e.target.matches && e.target.matches('#name, #xhCode') && e.code !== 'Escape') return; // typing
+  if (e.target.matches && e.target.matches('#name, #room, #xhCode') && e.code !== 'Escape') return; // typing
   if (e.code === 'Backquote') { e.preventDefault(); if (!e.repeat) { setSetting('showFps', !settings.showFps); refreshSettingsUI(); } return; } // ` = FPS counter on / off
   const a = actionOf(settings.keys, e.code); if (a && inMatch() && !settingsOpen && !page) e.preventDefault(); if (e.repeat) return;
   if (e.code === 'Escape' && page) return openPage('');

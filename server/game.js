@@ -8,10 +8,11 @@ import { Powers } from './powers.js';
 import { Kunais } from './kunai.js';
 import { Objectives } from './modes.js';
 
+export const ROOM_PATH = /^\/play(?:\/([A-Z]{4}))?$/; // where players connect: /play = the room for everybody, /play/ABCD = a private room
 const MAX_PLAYERS = 10, MAX_LINKS = 60; // links = connections: online a player opens a few, keeps the quickest and closes the others (client/src/net.js)
 
-// maps = [{ file, name }], SKINS = [names], loadMap(file) -> GameMap, link = online address ('' = LAN only), env = numbers for tests (END_MS, MIN_MS, WIN_SCORE, PING_MS)
-export function createGame({ maps, skins: SKINS, loadMap, link = '', env = {} }) {
+// maps = [{ file, name }], SKINS = [names], loadMap(file) -> GameMap, link = online address ('' = LAN only), room = code of a private room ('' = the room for everybody), env = numbers for tests (END_MS, MIN_MS, WIN_SCORE, PING_MS)
+export function createGame({ maps, skins: SKINS, loadMap, link = '', room = '', env = {} }) {
 // ---- Multiplayer, teams, combat. Clients report position; the SERVER decides hits, health, kills, ammo and match state. ----
 const loaded = new Map(); let map = loadMap(MAP_FILE); loaded.set(MAP_FILE, map);
 function useMap(file) { // choose another arena in the lobby
@@ -277,7 +278,7 @@ function connect(ws) {
   const full = () => { ws.send(JSON.stringify({ t: 'full' })); ws.close(); };
   if (humans().length >= MAX_PLAYERS || [...players.values()].filter(p => !p.bot).length >= MAX_LINKS) return full();
   const p = newPlayer(ws); run();
-  send(p, { t: 'welcome', id: p.id, maps, skins: SKINS, link }); let count = 0, second = 0;
+  send(p, { t: 'welcome', id: p.id, maps, skins: SKINS, link, room, n: humans().length }); let count = 0, second = 0;
   ws.on('pong', () => { p.online = true; });
   ws.on('message', raw => {
     let m; try { m = JSON.parse(raw); } catch { return; }
@@ -391,5 +392,5 @@ const bots = new Bots({ kunai: (p, d, now) => kunais.throw(p, { dx: d.x, dy: d.y
 const check = () => { const [a, b] = score; if (phase === 'playing' && Math.max(a, b) >= limit() && a !== b) endMatch(a > b ? 1 : 2); }; // equal: the next point decides
 const goals = new Objectives({ map: () => map, nav: () => bots.nav, mode: () => opts.mode, players, respawn, broadcast, running: () => phase === 'playing', second: MIN_MS / 60, check, point: (team, n, wait) => { score[team - 1] += n; if (!wait) check(); } });
 
-return { connect, prepare: () => bots.nav, setLink: url => { link = url; broadcast({ t: 'link', url }); } };
+return { connect, empty: () => ![...players.values()].some(p => !p.bot), prepare: () => bots.nav, setLink: url => { link = url; broadcast({ t: 'link', url }); } };
 }

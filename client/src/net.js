@@ -4,10 +4,14 @@
 const HERE = 3, SECOND = 2, PINGS = 5; // connections to this address, connections to the second address, how often each one is timed
 const GOOD = 90, LOOK = 1500;          // ms: as quick as this = stop looking at once, longest time to look after the first one is open
 const online = location.protocol === 'https:', here = `${online ? 'wss' : 'ws'}://${location.host}/play`;
+const newCode = () => [...crypto.getRandomValues(new Uint32Array(4))].map(n => 'BCDFGHJKMNPRSTVWXZ'[n % 18]).join(''); // no vowels: no words by accident
 // The online version can have a second address for the same room (cloud/entrance). Answer: its name, or nothing.
 const second = online ? fetch('./entrance').then(r => r.ok ? r.text() : '').then(h => /^[\w.-]+$/.test(h) ? `wss://${h}/play` : '').catch(() => '') : null;
 
-export function connect(name, skin, onMsg) {
+// room: '' = the room for everybody, 'ABCD' = the private room with this code, 'new' = a private room of my own. Then every connection
+// asks for another code: Cloudflare puts each room on some computer, and the quickest one is kept. The others stay empty and disappear.
+export function connect(name, skin, onMsg, room = '') {
+  const fresh = room === 'new', path = () => room ? '/' + (fresh ? newCode() : room) : '';
   let ws = null, on = true, timer = 0, full = false; const tries = []; // ws = the connection we play on, on = false: we left, ignore everything that still arrives
   const say = (to, o) => { if (to && to.readyState === 1) to.send(JSON.stringify(o)); };
   const mean = q => q.ms.reduce((a, b) => a + b, 0) / q.ms.length; // the mean and not the middle: a connection with hiccups is worse than its usual speed
@@ -18,14 +22,15 @@ export function connect(name, skin, onMsg) {
   };
   const choose = () => { const l = tries.filter(q => q.ms.length > 1).sort((a, b) => mean(a) - mean(b)); if (l.length) take(l[0]); else timer = setTimeout(choose, 500); };
   const open = (url, only) => {
-    const q = { ws: new WebSocket(url), ms: [], kept: [] }, ping = () => say(q.ws, { t: 'ping', c: performance.now() }); tries.push(q);
-    q.ws.onopen = () => { if (only) return take(q); timer ||= setTimeout(choose, LOOK); ping(); };
+    const q = { ws: new WebSocket(url + path()), ms: [], kept: [] }, ping = () => say(q.ws, { t: 'ping', c: performance.now() }); tries.push(q);
+    q.ws.onopen = () => { if (only) return fresh || take(q); timer ||= setTimeout(choose, LOOK); ping(); };
     q.ws.onmessage = e => {
       if (e.data === '{"t":"hb"}') return q.ws.readyState === 1 && q.ws.send(e.data); // "are you still there?" from the online version (cloud/worker.js)
       if (!on || (ws && ws !== q.ws)) return;
       const m = JSON.parse(e.data); if (ws) return onMsg(m);
-      if (m.t === 'full') full = true;
-      else if (m.t === 'welcome' || m.t === 'link') q.kept.push(m); // needed later, if this one is chosen
+      if (m.t === 'welcome' && fresh && m.n) q.ws.close(); // somebody already uses this code
+      else if (m.t === 'full') full = true;
+      else if (m.t === 'welcome' || m.t === 'link') { q.kept.push(m); if (only) take(q); } // needed later, if this one is chosen
       else if (m.t === 'pong') { q.ms.push(performance.now() - m.c); if (q.ms.length < PINGS) ping(); else if (mean(q) < GOOD) take(q); else if (tries.every(o => o.ms.length >= PINGS)) choose(); }
     };
     q.ws.onclose = () => {

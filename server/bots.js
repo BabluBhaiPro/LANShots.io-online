@@ -8,11 +8,12 @@ import { Nav, flight, flyPoint } from './nav.js';
 const P = CONFIG.player, RAD = Math.PI / 180, rnd = (a, b) => a + Math.random() * (b - a), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 // distance (m) each gun likes, and how often it fires one after the other at that distance
 const LIKES = { rifle: 14, smg: 8, shotgun: 4, sniper: 28, pistol: 10, ak: 14, burst: 17, heavy: 10, sawed: 3, dmr: 24, revolver: 11 };
+const navs = new WeakMap(); // map -> walking map, shared by all rooms
 
 export class Bots {
   // game: { map, players (Map), isEnemy(a, b), fire(p, msg, now), reload(p, now), respawn(p), skill(), goal(p) = where the game mode wants somebody, grenades() = thrown and not gone off yet }
-  constructor(game) { this.G = game; this.navs = new Map(); }
-  get nav() { const m = this.G.map(); let n = this.navs.get(m); if (!n) this.navs.set(m, n = new Nav(m)); return n; } // worked out once per map, the first time bots are used on it
+  constructor(game) { this.G = game; }
+  get nav() { const m = this.G.map(); let n = navs.get(m); if (!n) navs.set(m, n = new Nav(m)); return n; } // worked out once per map, the first time bots are used on it
   static brain() { return { path: null, step: 0, foe: null, sawAt: 0, nextLook: 0, err: { x: 0, y: 0 }, errAt: 0, burstEnd: 0, pauseEnd: 0, spawnWait: 0, side: 1, sideAt: 0, repath: 0, hunt: null, fly: null,
     think: 0, spot: null, peek: null, seen: null, low: rnd(35, 60), gaveUp: 0, social: Math.random(), gaze: 0, gazeAt: 0, bang: 0, bumps: 0, push: 0, stood: 0, alone: 0 }; } // spot = where I hide, peek = the corner I use in this fight, seen = where the enemy was, low = health at which I run
   spawned(p) { // a fresh life

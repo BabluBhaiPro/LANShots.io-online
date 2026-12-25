@@ -6,7 +6,7 @@ Browser FPS for a school LAN (works without internet) and, if you want, for frie
 2. Start `start-online.bat` instead of `start-server.bat`.
 3. After about 15 seconds the window shows a link like `https://some-words.trycloudflare.com`. Send it to your friends; in the lobby "Copy online link" copies it too.
 
-LAN players keep using the normal address, everybody meets in the same room. The link is new after every start and works as long as the window is open. Anyone who has the link can join, so send it only to friends. Some school networks block such connections; then host from home.
+LAN players keep using the normal address, everybody meets in the same room (or in the same private room). The link is new after every start and works as long as the window is open. Anyone who has the link can join, so send it only to friends. Some school networks block such connections; then host from home.
 
 The link does not open ("site can't be reached")? The window must still be open, and it must be the link from this start, not an old one. If only one friend has the problem: try mobile data, or run `ipconfig /flushdns` and restart the browser.
 
@@ -24,7 +24,7 @@ Good to know: the free plan is enough for about 25 hours of play per day, added 
 If the repository belongs to a GitHub organisation that you do not own: fork it to your own account and connect the fork. After each new version, open the fork on GitHub and click "Sync fork" > "Update branch"; Cloudflare then updates the game.
 
 If the game feels slow online although the internet is fine: some providers send the `workers.dev` address on a long detour. The game already opens a few connections when you join and keeps the quickest one. A second address with another way in helps more:
-1. Workers & Pages > Create > Pages > upload the folder `cloud/entrance`. You get an address like `something.pages.dev`.
+1. Workers & Pages > Create > Pages > upload the folder `cloud/entrance` (again after an update that changes this folder). You get an address like `something.pages.dev`.
 2. In the settings of that Pages project: a service binding `GAME` to the Worker of the game, and a variable `HOME_AT` with the address of the game (`https://...`, no `/` at the end). Then deploy it once more.
 3. In the settings of the Worker of the game: a secret `PLAY_AT` with the name of the second address (`something.pages.dev`). Players still open the first address.
 
@@ -36,6 +36,7 @@ Run `start-with-windows.bat` once on the PC that hosts: the server then starts b
 ## Playing
 - Join, choose your character (each one can be worn by one player) and your loadout at the bottom of the lobby, press "I'm ready". The match starts when everyone is ready.
 - Loadout: a main gun, a sidearm and two powers (Dash, Heal, Smoke, Flash, Scan, Shield, Grenade). Changes count from your next life; B opens it during a match.
+- Private room (start page): play only with your friends. Leave the code empty for a new room, or type the 4 letters of your friends. In the lobby, the blue button copies the link or the code to send. Works on the LAN and online, up to 10 players per room; everybody with the code can join.
 - "Change match" in the lobby: map, mode, powers on / off, time, kills, bots.
 - Modes:
   - Teams: most kills. Solo: everyone against everyone. Guns: two kills give you the next gun.
