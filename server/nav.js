@@ -66,7 +66,7 @@ export class Nav {
   }
   clear(a, b) { // can you walk in a straight line from a to b?
     const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.25); let y = a.y;
-    for (let k = 1; k <= n; k++) { const t = k / n, f = this.floor(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, y + 1); if (f === null || Math.abs(f - y) > P.stepUp) return false; y = f; }
+    for (let k = 1; k <= n; k++) { const t = k / n, f = this.tread(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, y + 1); if (f === null || Math.abs(f - y) > P.stepUp) return false; y = f; }
     return Math.abs(y - b.y) < 0.1;
   }
   canDrop(a, b) { // free space over the edge, and nothing between there and the floor below

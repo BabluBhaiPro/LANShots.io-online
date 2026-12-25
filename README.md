@@ -63,7 +63,8 @@ Names: shot (rifle), shot_smg, shot_shotgun, shot_sniper, shot_pistol, shot_ak, 
 
 ## Adding maps and characters
 - Maps: copy `.glb` files into `client/assets/maps/` and restart the server. It then appears under "Change match" (the name is the file name). 1 unit = 1 m, floor at height 0, teams start at the two ends of the Z axis. Objects whose name starts with "jump pad" launch players. `client/assets/map.glb` stays the first map ("Arena").
-- "Depot" and "Ruins" are built by `tools/make-maps.js` from a list of blocks. Change numbers there, run `node\node.exe tools\make-maps.js`, restart the server.
+- "Depot", "Dojo" (small, made for 1 vs 1 and 2 vs 2), "Ruins" and "Village" are built by `tools/make-maps.js` from a list of blocks. Change numbers there, run `node\node.exe tools\make-maps.js`, restart the server.
+- A map can bring its own colours for the land around it, and snow: "extras" of the scene in the `.glb` file (Blender: custom properties of the scene) with `ground`, `hills`, `trees`, `haze`, `sky` (colours like `e8eef5`) and `snow` (1). You find examples at the end of each map in `tools/make-maps.js`.
 - Characters: copy `.glb` files into `client/assets/chars/` and restart the server. They must use the same skeleton as the current ones. The lobby picture is drawn automatically (or add `<name>.png`, 128 x 128).
 - Run `check-files.bat` first: it tells you in plain words which files cannot be used and why.
 - Guns: `client/assets/guns/`, grip points and moving parts are set in `client/src/guns.js`.

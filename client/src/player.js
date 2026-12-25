@@ -124,14 +124,15 @@ export class Player {
     if (dist > 0) {
       p.x += vx * dt; p.z += vz * dt; m.collide(p, r, this.h);
       const done = ((p.x - x0) * vx + (p.z - z0) * vz) / (dist / dt);
-      if (was && done < dist * 0.7) { // blocked: is it just a step? lift, move, put down again
+      if (was && done < dist * 0.95) { // blocked: is it just a step? lift, move, put down again
         const q = { x: x0, y: y0 + PL.stepUp, z: z0 };
         if (m.isFree(q, r - 0.01, this.h)) {
           q.x += vx * dt; q.z += vz * dt; m.collide(q, r, this.h);
           const up = ((q.x - x0) * vx + (q.z - z0) * vz) / (dist / dt);
-          const down = m.raycast({ x: q.x + vx / (dist / dt) * r * 0.6, y: q.y + 0.1, z: q.z + vz / (dist / dt) * r * 0.6 }, { x: 0, y: -1, z: 0 }, PL.stepUp + 0.6);
+          const bx = x0 + vx * dt - p.x, bz = z0 + vz * dt - p.z, k = (r + 0.04) / (Math.hypot(bx, bz) || 1), down = m.raycast({ x: q.x + bx * k, y: q.y + 0.1, z: q.z + bz * k }, { x: 0, y: -1, z: 0 }, PL.stepUp + 0.6); // how high is the thing that is in the way, just in front of the body?
           const top = q.y + 0.1 - down;
-          if (up > done + dist * 0.2 && top > y0 + 0.02 && top <= y0 + PL.stepUp + 0.02) { p.x = q.x; p.z = q.z; p.y = Math.max(q.y - PL.stepUp, top); m.collide(p, r, this.h); }
+          const floor = y0 + 0.1 - m.raycast({ x: x0, y: y0 + 0.1, z: z0 }, { x: 0, y: -1, z: 0 }, 0.6); // below me: I may already be halfway up the edge
+          if (up > done + dist * 0.05 && top > Math.min(y0, floor) + 0.02 && top <= y0 + PL.stepUp + 0.02) { p.x = q.x; p.z = q.z; p.y = Math.max(q.y - PL.stepUp, top); m.collide(p, r, this.h); this.lift = Math.min(0.5, (this.lift || 0) + Math.max(0, p.y - y0)); }
         }
       }
       if (this.vy <= 0 && p.y > y0 + PL.stepUp + 0.05) p.y = y0;
@@ -139,7 +140,7 @@ export class Player {
     this.vy -= PL.gravity * dt; p.y += this.vy * dt;
     let c = m.collide(p, r, this.h);
     if (!c.ground && was && this.vy <= 0) { // walking down a ramp or a step: stay on the ground instead of hopping
-      const y = p.y; p.y -= 0.25; c = m.collide(p, r, this.h); if (!c.ground) { p.y = y; c = { ground: false }; }
+      const { x, y, z } = p; p.y -= 0.25; c = m.collide(p, r, this.h); if (!c.ground || (p.x - x) * vx + (p.z - z) * vz < -0.004 * Math.hypot(vx, vz)) { Object.assign(p, { x, y, z }); c = { ground: false }; } // pushed back: I am just on my way up a step
     }
     this.onGround = c.ground && this.vy <= 0.01; if (this.onGround) this.vy = 0; this.slope += ((c.ny || 1) - this.slope) * Math.min(1, dt * 15);
     if (c.ceil && this.vy > 0) this.vy = 0;
@@ -153,7 +154,8 @@ export class Player {
     this.eye += ((this.sliding ? SL.eye : this.crouching ? CR.eye : PL.eye) - this.eye) * Math.min(1, dt * 16);
     this.updateRecoil(dt); this.mouseT += dt;
     this.land = (this.land || 0) * Math.exp(-9 * dt); this.sink = (this.sink || 0) + (this.land - (this.sink || 0)) * Math.min(1, dt * 22);
-    let y = this.pos.y + this.eye - this.sink, roll = this.sliding ? 0.035 : 0, pitch = this.aimPitch;
+    this.lift = (this.lift || 0) * Math.exp(-13 * dt); // on a step the camera glides up instead of jumping
+    let y = this.pos.y + this.eye - this.sink - this.lift, roll = this.sliding ? 0.035 : 0, pitch = this.aimPitch;
     if (this.dead) { // fall to the floor and roll over
       this.deadT += dt; const q = Math.min(1, this.deadT / 0.6), e = q * q * (3 - 2 * q);
       y = this.pos.y + this.eye - 1.25 * e; roll = 1.1 * e; pitch = Math.max(-1.2, this.pitch - 0.5 * e);

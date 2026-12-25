@@ -61,7 +61,7 @@ function rayTri(T, i, o, d) { // two-sided ray vs triangle, returns distance or 
 export class GameMap {
   constructor(buffer) {
     const glb = parseGLB(buffer), j = glb.json, tris = [];
-    this.pads = [];
+    this.pads = []; this.look = ((j.scenes || [])[0] || {}).extras || {}; // look: colours of the land around the map, see world.js
     const min = [1e9, 1e9, 1e9], max = [-1e9, -1e9, -1e9];
     const walk = (i, parent) => {
       const n = j.nodes[i], m = mul(parent, localMatrix(n));
@@ -91,6 +91,8 @@ export class GameMap {
       for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) if (this.triTouchesCell(i, x, z)) this.cells[z * this.w + x].push(i);
     }
     this.stamp = new Uint32Array(T.length / 9); this.query = 0; // remembers which triangles this query already tested
+    this.box = new Float64Array(T.length / 9 * 6); // smallest and largest x, y, z of every triangle: most of them can be skipped at once
+    for (let i = 0, k = 0; i < T.length; i += 9) for (let c = 0; c < 3; c++) { this.box[k++] = Math.min(T[i + c], T[i + 3 + c], T[i + 6 + c]); this.box[k++] = Math.max(T[i + c], T[i + 3 + c], T[i + 6 + c]); }
   }
   cx(x) { return Math.max(0, Math.min(this.w - 1, Math.floor((x - this.min[0]) / CELL))); }
   cz(z) { return Math.max(0, Math.min(this.d - 1, Math.floor((z - this.min[2]) / CELL))); }
@@ -108,12 +110,13 @@ export class GameMap {
 
   // Distance along the ray (d = unit vector) to the first triangle, or `max` when nothing is hit.
   raycast(o, d, max) {
-    this.query++; this.hitTri = -1;
+    this.query++; this.hitTri = -1; const down = !d.x && !d.z, B = this.box;
     let best = max, x = Math.floor((o.x - this.min[0]) / CELL), z = Math.floor((o.z - this.min[2]) / CELL);
     const sx = d.x > 0 ? 1 : -1, sz = d.z > 0 ? 1 : -1, dx = Math.abs(d.x) < 1e-12 ? Infinity : CELL / Math.abs(d.x), dz = Math.abs(d.z) < 1e-12 ? Infinity : CELL / Math.abs(d.z);
     let tx = dx === Infinity ? Infinity : ((x + (sx > 0 ? 1 : 0)) * CELL + this.min[0] - o.x) / d.x, tz = dz === Infinity ? Infinity : ((z + (sz > 0 ? 1 : 0)) * CELL + this.min[2] - o.z) / d.z;
     for (let t = 0; t <= best;) {
       if (x >= 0 && z >= 0 && x < this.w && z < this.d) for (const i of this.cells[z * this.w + x]) {
+        const k = i / 9 * 6; if (down && (B[k] > o.x + 0.001 || B[k + 1] < o.x - 0.001 || B[k + 4] > o.z + 0.001 || B[k + 5] < o.z - 0.001)) continue;
         if (this.stamp[i / 9] === this.query) continue; this.stamp[i / 9] = this.query;
         const h = rayTri(this.tris, i, o, d); if (h < best) { best = h; this.hitTri = i; }
       }
@@ -133,13 +136,13 @@ export class GameMap {
 
   // Push an upright capsule (feet at p, radius r, height h) out of the map. Changes p; returns { ground, ceil, hit }.
   collide(p, r, h) {
-    const res = { ground: false, ceil: false, hit: false }, q = this._q || (this._q = { x: 0, y: 0, z: 0 }), T = this.tris;
+    const res = { ground: false, ceil: false, hit: false }, q = this._q || (this._q = { x: 0, y: 0, z: 0 }), T = this.tris, B = this.box;
     const n = Math.max(1, Math.ceil((h - 2 * r) / (r * 0.9))); // the capsule is tested as a stack of overlapping spheres
     for (let it = 0; it < 6; it++) {
       let deep = 1e-4, nx = 0, ny = 0, nz = 0;
       const x0 = this.cx(p.x - r), x1 = this.cx(p.x + r), z0 = this.cz(p.z - r), z1 = this.cz(p.z + r);
       for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) for (const i of this.cells[z * this.w + x]) {
-        if (Math.min(T[i + 1], T[i + 4], T[i + 7]) > p.y + h || Math.max(T[i + 1], T[i + 4], T[i + 7]) < p.y) continue;
+        const k = i / 9 * 6; if (B[k + 2] > p.y + h || B[k + 3] < p.y || B[k] > p.x + r || B[k + 1] < p.x - r || B[k + 4] > p.z + r || B[k + 5] < p.z - r) continue;
         for (let s = 0; s <= n; s++) {
           const cy = p.y + r + (h - 2 * r) * s / n;
           closestOnTri(T, i, p.x, cy, p.z, q);

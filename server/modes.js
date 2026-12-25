@@ -12,19 +12,19 @@ export class Objectives {
   living() { return [...this.G.players.values()].filter(p => p.alive); }
   note(k, team, p, z) { this.G.broadcast({ t: 'note', k, team, id: p ? p.id : 0, who: p ? p.name : '', z }); }
 
-  place(fx, fz) { // the most open spot players can reach near a part of the map (fx, fz = 0..1)
+  place(fx, fz, fair) { // the most open spot players can reach near a part of the map (fx, fz = 0..1). fair: as far from one team as from the other
     const map = this.G.map(), key = fx + '/' + fz; let all = this.places.get(map); if (!all) this.places.set(map, all = {}); if (all[key]) return all[key];
     const nav = this.G.nav(), x = map.min[0] + (map.max[0] - map.min[0]) * fx, z = map.min[2] + (map.max[2] - map.min[2]) * fz, R = Math.max(7, (map.max[0] - map.min[0]) * 0.16), N = nav.nodes.map(i => nav.pos[i]);
     const low = Math.min(...N.map(p => p.y)); let best = null, bs = -1e9;
     for (const p of N) {
       const d = Math.hypot(p.x - x, p.z - z); if (d > R && best) continue; let open = 0; for (const q of N) if (Math.abs(q.x - p.x) < 3 && Math.abs(q.z - p.z) < 3 && Math.abs(q.y - p.y) < 0.6) open++;
-      const s = open - d * (d > R ? 5 : 0.9) - (p.y - low) * 6; if (s > bs) { bs = s; best = p; }
+      const s = open - d * (d > R ? 5 : 0.9) - (p.y - low) * 6 - (fair ? Math.abs(p.z - z) * 3 : 0); if (s > bs) { bs = s; best = p; }
     }
     return all[key] = best ? { x: r2(best.x), y: r2(best.y), z: r2(best.z) } : { x, y: 0, z };
   }
   start(now) { // team 1 starts at the low end of the Z axis, team 2 at the high end
     this.clear(); const m = this.mode;
-    if (m === 'dom') { this.zones = [['A', 0.5, 0.17], ['B', 0.5, 0.5], ['C', 0.5, 0.83]].map(([id, x, z]) => ({ id, ...this.place(x, z), own: 0, by: 0, p: 0, both: false })); this.nextPoint = now + G_.dom.every * this.G.second; }
+    if (m === 'dom') { this.zones = [['A', 0.5, 0.17], ['B', 0.5, 0.5], ['C', 0.5, 0.83]].map(([id, x, z]) => ({ id, ...this.place(x, z, id === 'B'), own: 0, by: 0, p: 0, both: false })); this.nextPoint = now + G_.dom.every * this.G.second; }
     if (m === 'ctf') this.flags = [1, 2].map(team => { const home = this.place(0.5, team === 1 ? 0.09 : 0.91); return { team, home, ...home, s: 0, by: 0, back: 0 }; }); // s: 0 = at home, 1 = carried, 2 = on the floor
     if (m === 'bomb') { this.sites = [['A', 0.2], ['B', 0.8]].map(([id, x]) => ({ id, ...this.place(x, 0.5), p: 0 })); this.newRound(now, true); }
   }
