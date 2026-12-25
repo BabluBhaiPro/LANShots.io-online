@@ -58,9 +58,12 @@ export class Nav {
     this.high = this.nodes.filter(i => this.pos[i].y > 1);
     this.g = new Float32Array(n); this.from = new Int32Array(n); this.via = new Array(n); this.seen = new Uint32Array(n); this.run = 0;
   }
-  fits(x, y, z) { return this.map.isFree({ x, y: y + 0.12, z }, P.radius + 0.03, P.height - 0.1); } // a little above the floor, so ramps and small steps are fine
+  fits(x, y, z, r = P.radius + 0.03) { return this.map.isFree({ x, y: y + 0.12, z }, r, P.height - 0.1); } // a little above the floor, so ramps and small steps are fine
   point(i) { const p = this.pos[i]; return { x: p.x, y: p.y, z: p.z }; }
   floor(x, z, from) { const y = from - this.map.raycast({ x, y: from, z }, DOWN, 60); return y > from - 59 && this.fits(x, y, z) ? y : null; } // floor a player can stand on below this height, or null
+  tread(x, z, from) { // the same for somebody who is walking there: the exact width of a player, and the edge of a low step (up to 25 cm) is not in the way. A little less strict than the map above, so nobody gets stuck on its paths
+    const y = from - this.map.raycast({ x, y: from, z }, DOWN, 60); return y > from - 59 && (this.fits(x, y, z, P.radius) || this.fits(x, y + 0.25, z, P.radius)) ? y : null;
+  }
   clear(a, b) { // can you walk in a straight line from a to b?
     const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 0.25); let y = a.y;
     for (let k = 1; k <= n; k++) { const t = k / n, f = this.floor(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, y + 1); if (f === null || Math.abs(f - y) > P.stepUp) return false; y = f; }
@@ -80,6 +83,11 @@ export class Nav {
       for (const i of this.cells[Z * this.w + X]) { if (this.ok && !this.ok[i]) continue; const p = this.pos[i], d = Math.hypot(p.x - x, p.z - z) + Math.abs(p.y - y) * 3; if (d < bd) { bd = d; best = i; } }
     }
     return best;
+  }
+  around(a, max) { // squares you can walk to from here without a drop, the nearest first: [square, metres]
+    const out = [[a, 0]], best = new Map([[a, 0]]);
+    for (let k = 0; k < out.length; k++) { const [i, m] = out[k]; for (const { j, c, vy } of this.links[i]) if (vy === undefined && m + c <= max && !best.has(j)) { best.set(j, m + c); out.push([j, m + c]); } }
+    return out;
   }
   random() { return this.nodes[Math.floor(Math.random() * this.nodes.length)]; }
   path(a, b) { // A* search -> list of points to go through, or null. A point with vy is reached by a drop (0) or a jump pad (> 0) instead of walking.

@@ -201,7 +201,7 @@ function fire(p, m, now) {
 function damage(victim, p, dmg, head, w, now) { // p hurts victim with gun, grenade or kunai w
   if (!victim.alive || goals.over) return;
   victim.hp -= dmg; victim.lastDamage = now; victim.by.set(p.id, (victim.by.get(p.id) || 0) + dmg);
-  if (victim.bot) bots.hurt(victim, p);
+  if (victim.bot) bots.hurt(victim, p, now);
   const dead = victim.hp <= 0;
   send(p, { t: 'hit', k: 'dealt', dmg: r2(dmg), head, kill: dead, victim: dead ? victim.name : undefined, vid: victim.id });
   send(victim, { t: 'hit', k: 'taken', dmg: r2(dmg), ox: r2(p.x), oz: r2(p.z) });
@@ -387,7 +387,7 @@ function snapshot(now) {
 }
 const powers = new Powers({ map: () => map, players, isEnemy, origin: resolveOrigin, damage, send, broadcast, running: () => phase === 'playing' });
 const kunais = new Kunais({ map: () => map, players, isEnemy, origin: resolveOrigin, seenAt, powers, damage, send, broadcast, running: () => phase === 'playing' });
-const bots = new Bots({ kunai: (p, d, now) => kunais.throw(p, { dx: d.x, dy: d.y, dz: d.z }, now), map: () => map, players, isEnemy, fire, reload: startReload, respawn, skill: () => BC.skills[opts.skill], power: (p, i, d, now) => powers.use(p, i, { dx: d.x, dy: d.y, dz: d.z }, now), smoked: (a, b) => powers.smoked(a, b), goal: p => goals.goal(p) });
+const bots = new Bots({ kunai: (p, d, now) => kunais.throw(p, { dx: d.x, dy: d.y, dz: d.z }, now), map: () => map, players, isEnemy, fire, reload: startReload, respawn, skill: () => BC.skills[opts.skill], power: (p, i, d, now) => powers.use(p, i, { dx: d.x, dy: d.y, dz: d.z }, now), smoked: (a, b) => powers.smoked(a, b), goal: p => goals.goal(p), grenades: () => powers.later.filter(e => e.k === 'boom') });
 const check = () => { const [a, b] = score; if (phase === 'playing' && Math.max(a, b) >= limit() && a !== b) endMatch(a > b ? 1 : 2); }; // equal: the next point decides
 const goals = new Objectives({ map: () => map, nav: () => bots.nav, mode: () => opts.mode, players, respawn, broadcast, running: () => phase === 'playing', second: MIN_MS / 60, check, point: (team, n, wait) => { score[team - 1] += n; if (!wait) check(); } });
 

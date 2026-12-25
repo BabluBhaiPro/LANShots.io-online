@@ -44,7 +44,7 @@ Run `start-with-windows.bat` once on the PC that hosts: the server then starts b
   - Bomb: one team plants at A or B, the other stops it. One life per round, the teams take turns.
   - Tags: a kill only counts when your team picks up the tag. Pick up tags of friends to stop the enemy.
   - Melee: no guns. Choose Bat, Katana, Axe, Hammer, Crowbar or Bayonet in the loadout. Hits from behind do much more damage.
-- Bots fill the teams to 1 / 3 / 5 players, so you can also play alone. People replace bots.
+- Bots fill the teams to 1 / 3 / 5 players, so you can also play alone. People replace bots. Bots hide to reload and to heal, run from grenades and walk with you. How good they are: "Bot skill" in "Change match".
 - Controls: WASD, Space jump / spawn, Shift slide (running) or crouch (standing still), left mouse shoot, right mouse aim, R reload, Q or mouse wheel = sidearm, E and F = powers, G throws a kunai (two per life, 50 damage each, not in Melee), B loadout, Tab scoreboard, Esc settings, 1-9 on the death screen = next gun, ` = FPS counter. All keys and mouse buttons can be changed: Settings > Controls.
 - Phones and tablets: open the same address in the browser (the phone must be in the same network, or use the online link) and hold the phone sideways. Left thumb moves, right thumb looks around, buttons do the rest; dragging from Fire also turns the view. Settings > Controls > "Move buttons": drag every button where you want it, + and - change its size.
 - Crosshair: Settings > Crosshair: 12 presets, every part adjustable, and a code to share it with friends.

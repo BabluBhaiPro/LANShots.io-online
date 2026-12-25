@@ -69,10 +69,11 @@ export const CONFIG = {
   // Bots: the lobby option fills every team up to this many players. react = seconds before they shoot, error = aim error (degrees),
   // turn = degrees per second, burst = seconds they hold the trigger
   bots: { fill: [0, 1, 3, 5], default: 0, defaultSkill: 'normal', names: ['Bolt', 'Pixel', 'Turbo', 'Echo', 'Nova', 'Rusty', 'Zigzag', 'Comet', 'Bingo', 'Tango'],
-    skills: { // rest = how much longer the pauses between bursts are, view = how far they see (m), smart = how often they throw things and go looking for you (0 to 1)
-      easy: { name: 'Easy', react: 1.8, error: 10, turn: 90, burst: 0.25, rest: 3.5, view: 30, smart: 0.15 },
-      normal: { name: 'Mid', react: 1.4, error: 8, turn: 120, burst: 0.3, rest: 2.7, view: 36, smart: 0.3 },
-      hard: { name: 'Hard', react: 0.65, error: 3.2, turn: 240, burst: 0.5, rest: 1.2, view: 60, smart: 1 } } },
+    skills: { // rest = how much longer the pauses between bursts are, view = how far they see (m), smart = how often they throw things and go looking for you (0 to 1),
+      // cover = how often they hide to reload, to heal, from grenades and between two bursts, team = how often they walk with a friend and help (0 to 1)
+      easy: { name: 'Easy', react: 1.8, error: 10.5, turn: 90, burst: 0.25, rest: 3.7, view: 30, smart: 0.15, cover: 0.35, team: 0.6 },
+      normal: { name: 'Mid', react: 1.4, error: 8.5, turn: 120, burst: 0.3, rest: 2.9, view: 36, smart: 0.3, cover: 0.6, team: 0.75 },
+      hard: { name: 'Hard', react: 0.65, error: 3.7, turn: 240, burst: 0.5, rest: 1.4, view: 60, smart: 1, cover: 0.6, team: 0.85 } } },
   // Match options (the lobby lets players pick one of each; 0 minutes = no time limit)
   match: { timeMinutes: [0, 3, 5, 10], defaultTime: 5, scoreLimits: [10, 20, 30], defaultScore: 20 },
   // Guns: each player picks ONE before the match and can only use that gun until they die (then keep it or change it).
