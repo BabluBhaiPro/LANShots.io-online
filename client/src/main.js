@@ -340,7 +340,7 @@ const onMsg = m => {
     if (!alive) hud.setProtection(0);
     if (m.ph === 'playing') {
       const top = Math.max(0, ...m.players.filter(p => p.id !== myId).map(p => p.k)), sc = solo() ? [me ? me.k : 0, top] : m.sc; // solo modes: left = me, right = the best of the others
-      hud.setScore(sc[0], sc[1], m.tl);
+      hud.setScore(sc[0], sc[1], m.tl); document.body.classList.toggle('blue', myTeam() === 2); // my own team is always on the left
       const once = (k, text, sound) => { if (!told[k] && inMatch()) { told[k] = 1; sfx(sound); announce(text); hud.medal(text); } };
       if (m.tl > 0 && m.tl < 60000 && m.opt.time > 1 && m.opt.mode !== 'bomb') once('minute', 'One minute left', 'minute');
       const last = m.opt.mode === 'dom' ? 10 : 1; if (m.lim > last && Math.max(...sc) >= m.lim - last && Math.max(...sc) < m.lim) once('point', 'Match point', 'minute');

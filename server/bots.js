@@ -90,7 +90,7 @@ export class Bots {
     if (busy !== b.busy) { b.busy = busy; b.path = null; }
     if (foe && !busy && !chase) { // fight: step left and right, come closer or back off to the distance the gun likes
       const fx = foe.x - p.x, fz = foe.z - p.z, d = Math.hypot(fx, fz) || 1, like = W.melee ? W.reach * 0.5 : LIKES[p.wid] || 12, go = d > like * 1.4 ? 0.9 : d < like * 0.45 ? -0.7 : 0;
-      const s = b.side * (W.melee ? 0.25 : 1); dx = -fz / d * s + fx / d * go; dz = fx / d * s + fz / d * go; speed *= p.ads ? 0.6 : 0.85; b.path = null;
+      const s = b.side * (W.melee ? 0.25 : 1); dx = -fz / d * s + fx / d * go; dz = fx / d * s + fz / d * go; speed *= p.ads ? W.ads.speedMult : 0.85; b.path = null;
     } else {
       if (now < b.wait && !foe) return;
       if (!b.path || b.step >= b.path.length || now > b.repath) { // choose where to go: the place an enemy was last seen, or towards the nearest enemy, or anywhere
